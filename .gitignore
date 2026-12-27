@@ -63,3 +63,23 @@ __pycache__/
 *_SUMMARY.json
 *_RESULTS.csv
 PARTICIPANT_SPLIT.csv
+
+# RASC-MRI private experimental outputs
+/RASC_MRI_TMI/
+/08_STAGE3B_VISUAL_REVIEW/
+/REVIEW_PANELS_53/
+
+# Medical images and derived visual-review material
+*.nii
+*.nii.gz
+*.mgz
+
+# Participant-level experimental data
+*PARTICIPANT*.csv
+*WORKLIST*.csv
+*BOUNDARY_INVESTIGATION.csv
+*FAILURES.json
+
+# Visual-review images
+*REVIEW.png
+*BOUNDARY_*.png
