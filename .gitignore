@@ -1,0 +1,65 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Medical imaging data
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
+*.mha
+*.mhd
+*.nrrd
+
+# Model checkpoints and weights
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+
+# Participant-level and sensitive records
+*PARTICIPANT*.csv
+*SUBJECT*.csv
+*IDENTIFIER*.csv
+*PHENOTYPE*.csv
+*CLINICAL*.csv
+*REVIEW*.csv
+*ADJUDICATION*.csv
+
+# Local datasets and experiment outputs
+data/
+datasets/
+outputs/
+checkpoints/
+runs/
+logs/
+results/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local source backups and generated Python files
+*.backup_*
+*.pyc
+*.pyo
+
+# Local machine-specific experiment files
+*.log
+
+# Python cache and temporary source backups
+__pycache__/
+*.pyc
+*.backup_*
+*.bak
+
+# Local experiment outputs and generated records
+*_SUMMARY.json
+*_RESULTS.csv
+PARTICIPANT_SPLIT.csv
