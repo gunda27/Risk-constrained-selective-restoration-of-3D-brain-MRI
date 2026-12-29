@@ -1,0 +1,12 @@
+{
+  "stage4b_root": "G:\\RASC_MRI_TMI\\11_STAGE04B_MULTIDEGRADATION_INDEX\\RUN_20261228_145827",
+  "participant_index": "G:\\RASC_MRI_TMI\\11_STAGE04B_MULTIDEGRADATION_INDEX\\RUN_20261228_145827\\STAGE04B_DEVELOPMENT_PARTICIPANT_INDEX.csv",
+  "degradation_recipe_index": "G:\\RASC_MRI_TMI\\11_STAGE04B_MULTIDEGRADATION_INDEX\\RUN_20261228_145827\\STAGE04B_DEGRADATION_RECIPES.csv",
+  "balanced_validation_sample": "G:\\RASC_MRI_TMI\\11_STAGE04B_MULTIDEGRADATION_INDEX\\RUN_20261228_145827\\STAGE04B_BALANCED_VALIDATION_SAMPLE.csv",
+  "training_recipes": 8481,
+  "training_participants": 771,
+  "validation_recipes": 220,
+  "validation_participants": 121,
+  "validation_sampling": "Directly loaded from the audited Stage 4B balanced validation sample.",
+  "test_set_accessed": false
+}

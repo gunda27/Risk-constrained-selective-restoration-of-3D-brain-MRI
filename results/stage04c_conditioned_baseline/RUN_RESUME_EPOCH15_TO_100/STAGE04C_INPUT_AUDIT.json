@@ -1,0 +1,26 @@
+{
+  "stage": "RASC-MRI Stage 4C",
+  "stage4b_root": "G:\\RASC_MRI_TMI\\11_STAGE04B_MULTIDEGRADATION_INDEX\\RUN_20261228_145827",
+  "training_recipes": 8481,
+  "validation_recipes": 220,
+  "training_participants": 771,
+  "validation_participants": 121,
+  "validation_degradation_types": 5,
+  "validation_degradation_severity_groups": 11,
+  "validation_group_counts": {
+    "bias_field|high": 20,
+    "bias_field|low": 20,
+    "gaussian_blur|high": 20,
+    "gaussian_blur|low": 20,
+    "gaussian_noise|high": 20,
+    "gaussian_noise|low": 20,
+    "gaussian_noise|medium": 20,
+    "resolution_proxy|high": 20,
+    "resolution_proxy|low": 20,
+    "rician_noise|low": 20,
+    "rician_noise|medium": 20
+  },
+  "participant_overlap": 0,
+  "held_out_test_used": false,
+  "audit_passed": true
+}

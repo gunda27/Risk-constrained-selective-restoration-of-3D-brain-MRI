@@ -1,0 +1,13 @@
+{
+  "stage": "RASC-MRI Stage 4C",
+  "status": "COMPLETED",
+  "starting_epoch": 15,
+  "current_epoch": 100,
+  "target_epoch": 100,
+  "completed_additional_epochs": 85,
+  "remaining_epochs": 0,
+  "best_validation_loss": 0.02825998598286374,
+  "latest_checkpoint": "G:\\RASC_MRI_TMI\\12_STAGE04C_CONDITIONED_BASELINE\\RUN_RESUME_EPOCH15_TO_100\\LATEST_RESUMED_MODEL.pt",
+  "best_checkpoint": "G:\\RASC_MRI_TMI\\12_STAGE04C_CONDITIONED_BASELINE\\RUN_RESUME_EPOCH15_TO_100\\BEST_VALIDATION_MODEL_EPOCH100.pt",
+  "updated_at": "2026-12-29T03:24:33.563175"
+}
