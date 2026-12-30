@@ -1,0 +1,67 @@
+{
+  "stage": "RASC-MRI Stage 6A \u2014 bootstrap ensemble uncertainty pilot",
+  "status": "COMPLETED",
+  "ensemble_members": 3,
+  "ensemble_seeds": [
+    20261231,
+    20270101,
+    20270102
+  ],
+  "epochs_per_member": 8,
+  "steps_per_epoch_per_member": 200,
+  "train_participants": 771,
+  "train_recipes": 8481,
+  "selection_participants": 85,
+  "calibration_holdout_participants": 36,
+  "calibration_holdout_recipes": 64,
+  "baseline_epoch": 96,
+  "baseline_parameters": 60009,
+  "calibration_mean_alpha": 0.9786057419454057,
+  "calibration_mean_alpha_disagreement": 0.0038418278169930122,
+  "calibration_median_alpha_disagreement": 0.002350561127280353,
+  "ensemble_better_than_baseline_recipes": 21,
+  "ensemble_better_than_identity_recipes": 64,
+  "calibration_recipe_level_spearman_alpha_disagreement_vs_error": -0.16327838827838828,
+  "calibration_participant_level_spearman_alpha_disagreement_vs_error": -0.23294723294723294,
+  "member_audits": [
+    {
+      "member": 1,
+      "seed": 20261231,
+      "best_epoch": 8,
+      "best_selection_mae": 0.028606462344610825,
+      "bootstrap_unique_participants": 500,
+      "bootstrap_duplicate_draws": 271,
+      "checkpoint": "G:\\RASC_MRI_TMI\\19_STAGE06A_UNCERTAINTY_ENSEMBLE\\RUN_20261230_094709\\ENSEMBLE_MEMBER_1_BEST.pt"
+    },
+    {
+      "member": 2,
+      "seed": 20270101,
+      "best_epoch": 8,
+      "best_selection_mae": 0.02859790206182366,
+      "bootstrap_unique_participants": 494,
+      "bootstrap_duplicate_draws": 277,
+      "checkpoint": "G:\\RASC_MRI_TMI\\19_STAGE06A_UNCERTAINTY_ENSEMBLE\\RUN_20261230_094709\\ENSEMBLE_MEMBER_2_BEST.pt"
+    },
+    {
+      "member": 3,
+      "seed": 20270102,
+      "best_epoch": 8,
+      "best_selection_mae": 0.02858986574051997,
+      "bootstrap_unique_participants": 477,
+      "bootstrap_duplicate_draws": 294,
+      "checkpoint": "G:\\RASC_MRI_TMI\\19_STAGE06A_UNCERTAINTY_ENSEMBLE\\RUN_20261230_094709\\ENSEMBLE_MEMBER_3_BEST.pt"
+    }
+  ],
+  "held_out_test_accessed": false,
+  "risk_constraint_implemented": false,
+  "uncertainty_interpretation": "Across-member standard deviation of alpha is an ensemble disagreement proxy. It is not a calibrated probability, confidence interval, or risk guarantee. Association with restoration error must be assessed on independent participants.",
+  "limitations": [
+    "Only three ensemble members; uncertainty estimates may be noisy.",
+    "36 calibration participants are reused from the predesignated Stage 5 calibration holdout.",
+    "Synthetic degradation recipes and known degradation labels are used.",
+    "Resolution proxy retains the original Stage 4C factor clamp.",
+    "This stage does not implement selective abstention or a risk bound.",
+    "No held-out test participants are accessed."
+  ],
+  "output_directory": "G:\\RASC_MRI_TMI\\19_STAGE06A_UNCERTAINTY_ENSEMBLE\\RUN_20261230_094709"
+}
