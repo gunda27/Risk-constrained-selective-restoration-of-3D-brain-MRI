@@ -1,0 +1,53 @@
+{
+  "stage": "RASC-MRI Stage 09",
+  "status": "COMPLETED",
+  "created_local": "2026-12-30T13:50:54",
+  "output_directory": "G:\\RASC_MRI_TMI\\26_STAGE09_SELECTIVE_FALLBACK_POLICY_AUDIT\\RUN_20261230_135051",
+  "input_stage08_csv": "G:\\RASC_MRI_TMI\\25_STAGE08_VALIDATION_COMPARATOR_ABLATION\\RUN_20261230_130600\\STAGE08_RECIPE_COMPARATOR_RESULTS.csv",
+  "calibration_participants": 36,
+  "evaluation_participants": 43,
+  "calibration_recipes": 396,
+  "evaluation_recipes": 473,
+  "thresholds": {
+    "0.5": {
+      "quantile": 0.5,
+      "threshold": 0.001980826601162133
+    },
+    "0.75": {
+      "quantile": 0.75,
+      "threshold": 0.003452585974013354
+    },
+    "0.9": {
+      "quantile": 0.9,
+      "threshold": 0.005081875709637244
+    },
+    "0.95": {
+      "quantile": 0.95,
+      "threshold": 0.007374330938641582
+    }
+  },
+  "disagreement_diagnostic": {
+    "evaluation_recipes": 473,
+    "evaluation_participants": 43,
+    "spearman_disagreement_vs_excess_mae": 0.23228088501909377,
+    "p_value": 3.2482287356084356e-07,
+    "interpretation": "Positive association means higher member disagreement tends to accompany greater ensemble MAE relative to baseline. This is an exploratory association, not a calibrated risk estimate."
+  },
+  "best_observed_policy_threshold": 0.5,
+  "best_observed_policy_excess_vs_baseline": -4.04050459506249e-06,
+  "held_out_test_accessed": false,
+  "training_performed": false,
+  "checkpoint_selection_performed": false,
+  "independent_confirmation": false,
+  "formal_risk_guarantee": false,
+  "limitations": [
+    "Internal evaluation within the existing validation cohort.",
+    "Only 43 previously untouched validation participants are used for policy evaluation.",
+    "Thresholds are calibrated on the existing 36-person calibration partition.",
+    "Synthetic degradation recipes are repeated measurements, not independent participants.",
+    "Alpha disagreement is a proxy, not a calibrated probability of anatomical harm.",
+    "Fallback is the frozen baseline, not a clinically validated safe output.",
+    "No tissue-level anatomical ground truth or clinical endpoint.",
+    "No independent external cohort confirmation."
+  ]
+}
