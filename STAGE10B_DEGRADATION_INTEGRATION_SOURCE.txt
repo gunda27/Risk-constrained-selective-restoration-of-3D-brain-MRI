@@ -1,0 +1,1420 @@
+﻿RASC-MRI STAGE 10B - SOURCE INTEGRATION REVIEW
+Generated: 2026-12-30 17:26:21
+Purpose: Identify exact degradation implementation and call sites.
+No source files modified.
+
+====================================================================================================
+FILE: rasc_mri_stage04b_prepare_multidegradation_index.py
+====================================================================================================
+
+--- SOURCE LINES 46-74 ---
+   46:     ("gaussian_noise", "low", {"sigma": 0.03}),
+   47:     ("gaussian_noise", "medium", {"sigma": 0.06}),
+   48:     ("gaussian_noise", "high", {"sigma": 0.10}),
+   49: 
+   50:     ("rician_noise", "low", {"sigma": 0.03}),
+   51:     ("rician_noise", "medium", {"sigma": 0.06}),
+   52: 
+   53:     ("gaussian_blur", "low", {"sigma_mm": 0.6}),
+   54:     ("gaussian_blur", "high", {"sigma_mm": 1.0}),
+   55: 
+   56:     ("resolution_proxy", "low", {"factor": 2}),
+   57:     ("resolution_proxy", "high", {"factor": 3}),
+   58: 
+   59:     ("bias_field", "low", {"bias_log_amplitude": 0.15}),
+   60:     ("bias_field", "high", {"bias_log_amplitude": 0.30}),
+   61: ]
+   62: 
+   63: 
+   64: # ============================================================
+   65: # HELPER FUNCTIONS
+   66: # ============================================================
+   67: 
+   68: def stop(message):
+   69:     raise RuntimeError(message)
+   70: 
+   71: 
+   72: def normalized_name(value):
+   73:     return re.sub(r"[^a-z0-9]", "", str(value).lower())
+   74: 
+
+====================================================================================================
+FILE: rasc_mri_stage04c_train_conditioned_3d_baseline.py
+====================================================================================================
+
+--- SOURCE LINES 4-28 ---
+    4: from datetime import datetime
+    5: import hashlib
+    6: import json
+    7: import random
+    8: import shutil
+    9: import traceback
+   10: 
+   11: import numpy as np
+   12: import pandas as pd
+   13: import nibabel as nib
+   14: from scipy.ndimage import gaussian_filter
+   15: 
+   16: import torch
+   17: import torch.nn as nn
+   18: import torch.nn.functional as F
+   19: from torch.utils.data import Dataset, DataLoader, RandomSampler
+   20: 
+   21: 
+   22: # ============================================================
+   23: # RASC-MRI STAGE 4C
+   24: # RESUME EPOCH 15 -> EPOCH 100
+   25: # ============================================================
+   26: 
+   27: PROJECT_ROOT = Path(
+   28:     r"D:\Risk-constrained-selective-restoration-of-3D-brain-MRI"
+
+--- SOURCE LINES 71-110 ---
+   71: EXPECTED_TRAINING_PARTICIPANTS = 771
+   72: EXPECTED_VALIDATION_PARTICIPANTS = 121
+   73: 
+   74: EXPECTED_VALIDATION_GROUPS = 11
+   75: EXPECTED_RECIPES_PER_VALIDATION_GROUP = 20
+   76: 
+   77: DEGRADATION_TYPES = [
+   78:     "gaussian_noise",
+   79:     "rician_noise",
+   80:     "gaussian_blur",
+   81:     "resolution_proxy",
+   82:     "bias_field",
+   83: ]
+   84: 
+   85: DEVICE = torch.device(
+   86:     "cuda" if torch.cuda.is_available() else "cpu"
+   87: )
+   88: 
+   89: 
+   90: # ============================================================
+   91: # REPRODUCIBILITY
+   92: # ============================================================
+   93: 
+   94: def set_seed(seed):
+   95:     random.seed(seed)
+   96:     np.random.seed(seed)
+   97:     torch.manual_seed(seed)
+   98: 
+   99:     if torch.cuda.is_available():
+  100:         torch.cuda.manual_seed_all(seed)
+  101: 
+  102:     torch.backends.cudnn.deterministic = True
+  103:     torch.backends.cudnn.benchmark = False
+  104: 
+  105: 
+  106: set_seed(BASE_SEED)
+  107: 
+  108: 
+  109: # ============================================================
+  110: # UTILITIES
+
+--- SOURCE LINES 595-634 ---
+  595:         result, 0.0, 1.0
+  596:     ).astype(np.float32)
+  597: 
+  598: 
+  599: def apply_gaussian_blur(image, params, rng):
+  600: 
+  601:     sigma = float(
+  602:         params.get("sigma", params.get("sigma_mm", 1.0))
+  603:     )
+  604: 
+  605:     return gaussian_filter(
+  606:         image,
+  607:         sigma=max(0.1, sigma),
+  608:     ).clip(0.0, 1.0).astype(np.float32)
+  609: 
+  610: 
+  611: def apply_resolution_proxy(image, params, rng):
+  612: 
+  613:     factor = float(
+  614:         params.get(
+  615:             "factor",
+  616:             params.get("downsample_factor", 0.5),
+  617:         )
+  618:     )
+  619: 
+  620:     factor = min(max(factor, 0.2), 0.95)
+  621: 
+  622:     tensor = torch.from_numpy(
+  623:         image[None, None]
+  624:     ).float()
+  625: 
+  626:     small_size = [
+  627:         max(4, int(round(size * factor)))
+  628:         for size in image.shape
+  629:     ]
+  630: 
+  631:     small = F.interpolate(
+  632:         tensor,
+  633:         size=small_size,
+  634:         mode="trilinear",
+
+--- SOURCE LINES 643-706 ---
+  643:     )
+  644: 
+  645:     return (
+  646:         restored[0, 0]
+  647:         .numpy()
+  648:         .clip(0.0, 1.0)
+  649:         .astype(np.float32)
+  650:     )
+  651: 
+  652: 
+  653: def apply_bias_field(image, params, rng):
+  654: 
+  655:     strength = float(
+  656:         params.get(
+  657:             "strength",
+  658:             params.get("bias_strength", 0.25),
+  659:         )
+  660:     )
+  661: 
+  662:     random_field = rng.normal(
+  663:         0.0, 1.0, image.shape
+  664:     ).astype(np.float32)
+  665: 
+  666:     smooth_field = gaussian_filter(
+  667:         random_field,
+  668:         sigma=max(3.0, min(image.shape) / 8.0),
+  669:     )
+  670: 
+  671:     smooth_field -= smooth_field.mean()
+  672:     smooth_field /= smooth_field.std() + 1e-6
+  673: 
+  674:     bias = np.exp(
+  675:         np.clip(strength * smooth_field, -1.0, 1.0)
+  676:     )
+  677: 
+  678:     return (
+  679:         (image * bias)
+  680:         .clip(0.0, 1.0)
+  681:         .astype(np.float32)
+  682:     )
+  683: 
+  684: 
+  685: def apply_degradation(image, degradation_type, params, rng):
+  686: 
+  687:     functions = {
+  688:         "gaussian_noise": apply_gaussian_noise,
+  689:         "rician_noise": apply_rician_noise,
+  690:         "gaussian_blur": apply_gaussian_blur,
+  691:         "resolution_proxy": apply_resolution_proxy,
+  692:         "bias_field": apply_bias_field,
+  693:     }
+  694: 
+  695:     if degradation_type not in functions:
+  696:         raise ValueError(
+  697:             f"Unknown degradation: {degradation_type}"
+  698:         )
+  699: 
+  700:     return functions[degradation_type](
+  701:         image, params, rng
+  702:     )
+  703: 
+  704: 
+  705: # ============================================================
+  706: # CONDITION VECTOR
+
+--- SOURCE LINES 884-963 ---
+  884:         row = self.df.iloc[index]
+  885: 
+  886:         image_path = resolve_path(row["image_path"])
+  887:         mask_path = resolve_path(row["mask_path"])
+  888: 
+  889:         image, mask = self.load_volume(
+  890:             image_path, mask_path
+  891:         )
+  892: 
+  893:         if self.training:
+  894:             rng = np.random.default_rng(
+  895:                 stable_seed(
+  896:                     BASE_SEED,
+  897:                     index,
+  898:                     random.randrange(0, 2**31),
+  899:                 )
+  900:             )
+  901:         else:
+  902:             rng = np.random.default_rng(
+  903:                 stable_seed(
+  904:                     row["participant_id"],
+  905:                     row["degradation_type"],
+  906:                     row["severity"],
+  907:                     BASE_SEED,
+  908:                 )
+  909:             )
+  910: 
+  911:         context, target, target_mask = self.extract_patch(
+  912:             image,
+  913:             mask,
+  914:             rng,
+  915:             row["participant_id"],
+  916:         )
+  917: 
+  918:         params = parse_parameters(
+  919:             row.get("parameters_json", {})
+  920:         )
+  921: 
+  922:         degradation_type = (
+  923:             str(row["degradation_type"]).strip().lower()
+  924:         )
+  925: 
+  926:         degraded = apply_degradation(
+  927:             context,
+  928:             degradation_type,
+  929:             params,
+  930:             rng,
+  931:         )
+  932: 
+  933:         condition = make_condition(
+  934:             degradation_type,
+  935:             row["severity"],
+  936:         )
+  937: 
+  938:         offset = (CONTEXT_SIZE - PATCH_SIZE) // 2
+  939: 
+  940:         patch_slices = tuple(
+  941:             slice(offset, offset + PATCH_SIZE)
+  942:             for _ in range(3)
+  943:         )
+  944: 
+  945:         degraded_patch = degraded[patch_slices]
+  946: 
+  947:         return {
+  948:             "degraded": torch.from_numpy(
+  949:                 degraded_patch[None].copy()
+  950:             ).float(),
+  951: 
+  952:             "target": torch.from_numpy(
+  953:                 target[None].copy()
+  954:             ).float(),
+  955: 
+  956:             "mask": torch.from_numpy(
+  957:                 target_mask[None].copy()
+  958:             ).float(),
+  959: 
+  960:             "condition": torch.from_numpy(
+  961:                 condition.copy()
+  962:             ).float(),
+  963:         }
+
+--- SOURCE LINES 1121-1150 ---
+ 1121: def validate(model, loader):
+ 1122: 
+ 1123:     model.eval()
+ 1124: 
+ 1125:     losses = []
+ 1126:     maes = []
+ 1127:     psnrs = []
+ 1128: 
+ 1129:     for batch in loader:
+ 1130: 
+ 1131:         degraded = batch["degraded"].to(DEVICE)
+ 1132:         target = batch["target"].to(DEVICE)
+ 1133:         mask = batch["mask"].to(DEVICE)
+ 1134:         condition = batch["condition"].to(DEVICE)
+ 1135: 
+ 1136:         prediction = model(degraded, condition)
+ 1137: 
+ 1138:         loss = masked_l1_loss(
+ 1139:             prediction, target, mask
+ 1140:         )
+ 1141: 
+ 1142:         mae, psnr = calculate_metrics(
+ 1143:             prediction, target, mask
+ 1144:         )
+ 1145: 
+ 1146:         losses.append(float(loss.item()))
+ 1147:         maes.append(mae)
+ 1148:         psnrs.append(psnr)
+ 1149: 
+ 1150:     if not losses:
+
+--- SOURCE LINES 1791-1822 ---
+ 1791: 
+ 1792:         # ----------------------------------------------------
+ 1793:         # TRAINING BATCHES
+ 1794:         # ----------------------------------------------------
+ 1795: 
+ 1796:         for step, batch in enumerate(
+ 1797:             train_loader,
+ 1798:             start=1,
+ 1799:         ):
+ 1800: 
+ 1801:             degraded = batch["degraded"].to(DEVICE)
+ 1802:             target = batch["target"].to(DEVICE)
+ 1803:             mask = batch["mask"].to(DEVICE)
+ 1804:             condition = batch["condition"].to(DEVICE)
+ 1805: 
+ 1806:             optimizer.zero_grad(set_to_none=True)
+ 1807: 
+ 1808:             prediction = model(degraded, condition)
+ 1809: 
+ 1810:             loss = masked_l1_loss(
+ 1811:                 prediction,
+ 1812:                 target,
+ 1813:                 mask,
+ 1814:             )
+ 1815: 
+ 1816:             if not torch.isfinite(loss):
+ 1817:                 raise ValueError(
+ 1818:                     f"Non-finite training loss at "
+ 1819:                     f"epoch {epoch}, step {step}."
+ 1820:                 )
+ 1821: 
+ 1822:             loss.backward()
+
+====================================================================================================
+FILE: rasc_mri_stage05a_quality_aware_adaptive_gate.py
+====================================================================================================
+
+--- SOURCE LINES 1-25 ---
+    1: """
+    2: RASC-MRI STAGE 5A/5B
+    3: QUALITY-AWARE ADAPTIVE RESTORATION-STRENGTH GATE
+    4: =================================================
+    5: 
+    6: Purpose
+    7: -------
+    8: Train a lightweight quality-aware gate on development data only. The exact
+    9: Stage 4C baseline is frozen. The gate predicts alpha in [0,1] and blends:
+   10: 
+   11:     adaptive = degraded + alpha * (Stage4C_baseline - degraded)
+   12: 
+   13: alpha=0 is identity/no-op; alpha=1 is the full Stage 4C restoration.
+   14: This gives the model a learnable conservative fallback when full restoration
+   15: does not improve the patch.
+   16: 
+   17: Training targets:
+   18: - Clean training T1 patches from Stage 4B training recipes.
+   19: - Oracle alpha is selected from a prespecified grid using TRAINING targets only.
+   20: - Validation selects the gate checkpoint; it does not train the gate.
+   21: 
+   22: Important limitations:
+   23: - This is a first quality-aware adaptive-strength model, not yet a calibrated
+   24:   risk-constrained/uncertainty-aware system.
+   25: - Stage 4C's original resolution-proxy clamp is deliberately preserved for
+
+--- SOURCE LINES 43-67 ---
+   43: import json
+   44: import random
+   45: import traceback
+   46: from collections import OrderedDict
+   47: from datetime import datetime
+   48: from pathlib import Path
+   49: 
+   50: import nibabel as nib
+   51: import numpy as np
+   52: import pandas as pd
+   53: from scipy.ndimage import gaussian_filter
+   54: 
+   55: import torch
+   56: import torch.nn as nn
+   57: import torch.nn.functional as F
+   58: from torch.utils.data import Dataset, DataLoader, RandomSampler
+   59: 
+   60: 
+   61: # ---------------------------------------------------------------------
+   62: # FROZEN INPUTS AND PRE-REGISTERED DEVELOPMENT SETTINGS
+   63: # ---------------------------------------------------------------------
+   64: 
+   65: PROJECT_ROOT = Path(r"G:\RASC_MRI_TMI")
+   66: STAGE4B_ROOT = (
+   67:     PROJECT_ROOT / "11_STAGE04B_MULTIDEGRADATION_INDEX" / "RUN_20261228_145827"
+
+--- SOURCE LINES 91-128 ---
+   91: EXPECTED_VALIDATION_PARTICIPANTS = 121
+   92: EXPECTED_VALIDATION_GROUPS = 11
+   93: EXPECTED_PER_VALIDATION_GROUP = 20
+   94: EXPECTED_BASELINE_EPOCH = 96
+   95: EXPECTED_BASELINE_PARAMETERS = 60009
+   96: 
+   97: DEGRADATION_TYPES = [
+   98:     "gaussian_noise",
+   99:     "rician_noise",
+  100:     "gaussian_blur",
+  101:     "resolution_proxy",
+  102:     "bias_field",
+  103: ]
+  104: 
+  105: DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+  106: 
+  107: 
+  108: # ---------------------------------------------------------------------
+  109: # REPRODUCIBILITY / UTILITIES
+  110: # ---------------------------------------------------------------------
+  111: 
+  112: def set_seed(seed: int) -> None:
+  113:     random.seed(seed)
+  114:     np.random.seed(seed)
+  115:     torch.manual_seed(seed)
+  116:     if torch.cuda.is_available():
+  117:         torch.cuda.manual_seed_all(seed)
+  118:     torch.backends.cudnn.deterministic = True
+  119:     torch.backends.cudnn.benchmark = False
+  120: 
+  121: 
+  122: def stable_seed(*parts) -> int:
+  123:     value = "|".join(str(x) for x in parts)
+  124:     return int(hashlib.sha256(value.encode("utf-8")).hexdigest()[:8], 16)
+  125: 
+  126: 
+  127: def parse_parameters(value) -> dict:
+  128:     if isinstance(value, dict):
+
+--- SOURCE LINES 196-242 ---
+  196:         return torch.clamp(image + residual, 0.0, 1.0)
+  197: 
+  198: 
+  199: # ---------------------------------------------------------------------
+  200: # QUALITY-AWARE GATE
+  201: # ---------------------------------------------------------------------
+  202: 
+  203: class QualityAwareStrengthGate3D(nn.Module):
+  204:     """
+  205:     Predicts one conservative restoration-strength alpha per 32^3 patch.
+  206:     Input: degraded image patch + six-dimensional degradation condition.
+  207:     Output: alpha in [0,1].
+  208:     """
+  209:     def __init__(self):
+  210:         super().__init__()
+  211:         self.feature_extractor = nn.Sequential(
+  212:             nn.Conv3d(1, 8, kernel_size=3, padding=1),
+  213:             nn.ReLU(inplace=True),
+  214:             nn.Conv3d(8, 8, kernel_size=3, padding=1),
+  215:             nn.ReLU(inplace=True),
+  216:             nn.AdaptiveAvgPool3d(1),
+  217:         )
+  218:         self.regressor = nn.Sequential(
+  219:             nn.Linear(8 + 6, 16),
+  220:             nn.ReLU(inplace=True),
+  221:             nn.Linear(16, 8),
+  222:             nn.ReLU(inplace=True),
+  223:             nn.Linear(8, 1),
+  224:             nn.Sigmoid(),
+  225:         )
+  226: 
+  227:     def forward(self, degraded, condition):
+  228:         features = self.feature_extractor(degraded).flatten(1)
+  229:         return self.regressor(torch.cat([features, condition], dim=1))
+  230: 
+  231: 
+  232: # ---------------------------------------------------------------------
+  233: # DATA RECONSTRUCTION â€” MATCHES STAGE 4C PREPROCESSING / CORRUPTIONS
+  234: # ---------------------------------------------------------------------
+  235: 
+  236: def normalize_volume(volume, mask):
+  237:     volume = np.asarray(volume, dtype=np.float32)
+  238:     mask = np.asarray(mask) > 0
+  239:     values = volume[mask]
+  240:     if values.size == 0 or not np.isfinite(values).all():
+  241:         raise ValueError("Empty mask or non-finite masked image values.")
+  242:     low, high = np.percentile(values, [0.5, 99.5])
+
+--- SOURCE LINES 256-312 ---
+  256: def apply_rician_noise(image, params, rng):
+  257:     sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+  258:     n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+  259:     n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+  260:     result = np.sqrt(np.square(image + n1) + np.square(n2))
+  261:     return np.clip(result, 0.0, 1.0).astype(np.float32)
+  262: 
+  263: 
+  264: def apply_gaussian_blur(image, params, rng):
+  265:     sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+  266:     return gaussian_filter(image, sigma=max(0.1, sigma)).clip(0, 1).astype(np.float32)
+  267: 
+  268: 
+  269: def apply_resolution_proxy(image, params, rng):
+  270:     # Deliberately preserve exact Stage 4C behavior for fair baseline comparison.
+  271:     factor = float(params.get("factor", params.get("downsample_factor", 0.5)))
+  272:     factor = min(max(factor, 0.2), 0.95)
+  273:     tensor = torch.from_numpy(image[None, None]).float()
+  274:     small_size = [max(4, int(round(s * factor))) for s in image.shape]
+  275:     small = F.interpolate(tensor, size=small_size, mode="trilinear", align_corners=False)
+  276:     restored = F.interpolate(
+  277:         small, size=image.shape, mode="trilinear", align_corners=False
+  278:     )
+  279:     return restored[0, 0].numpy().clip(0, 1).astype(np.float32)
+  280: 
+  281: 
+  282: def apply_bias_field(image, params, rng):
+  283:     strength = float(params.get("strength", params.get("bias_strength", 0.25)))
+  284:     random_field = rng.normal(0.0, 1.0, image.shape).astype(np.float32)
+  285:     smooth = gaussian_filter(random_field, sigma=max(3.0, min(image.shape) / 8.0))
+  286:     smooth -= smooth.mean()
+  287:     smooth /= smooth.std() + 1e-6
+  288:     bias = np.exp(np.clip(strength * smooth, -1.0, 1.0))
+  289:     return (image * bias).clip(0, 1).astype(np.float32)
+  290: 
+  291: 
+  292: def apply_degradation(image, degradation_type, params, rng):
+  293:     functions = {
+  294:         "gaussian_noise": apply_gaussian_noise,
+  295:         "rician_noise": apply_rician_noise,
+  296:         "gaussian_blur": apply_gaussian_blur,
+  297:         "resolution_proxy": apply_resolution_proxy,
+  298:         "bias_field": apply_bias_field,
+  299:     }
+  300:     if degradation_type not in functions:
+  301:         raise ValueError(f"Unknown degradation type: {degradation_type}")
+  302:     return functions[degradation_type](image, params, rng)
+  303: 
+  304: 
+  305: def make_condition(degradation_type, severity):
+  306:     condition = np.zeros(6, dtype=np.float32)
+  307:     if degradation_type not in DEGRADATION_TYPES:
+  308:         raise ValueError(f"Unknown degradation type: {degradation_type}")
+  309:     condition[DEGRADATION_TYPES.index(degradation_type)] = 1.0
+  310:     text = str(severity).strip().lower()
+  311:     mapping = {
+  312:         "low": 0.25, "mild": 0.25,
+
+--- SOURCE LINES 379-425 ---
+  379:         context = padded_image[sl]
+  380:         context_mask = padded_mask[sl]
+  381:         offset = (CONTEXT_SIZE - PATCH_SIZE) // 2
+  382:         ps = tuple(slice(offset, offset + PATCH_SIZE) for _ in range(3))
+  383:         return context, context[ps], context_mask[ps]
+  384: 
+  385:     def __getitem__(self, index):
+  386:         row = self.df.iloc[index]
+  387:         image, mask = self.load_pair(row["image_path"], row["mask_path"])
+  388:         if self.training:
+  389:             rng = np.random.default_rng(
+  390:                 stable_seed(BASE_SEED, index, random.randrange(0, 2**31))
+  391:             )
+  392:         else:
+  393:             rng = np.random.default_rng(
+  394:                 stable_seed(
+  395:                     row["participant_id"], row["degradation_type"],
+  396:                     row["severity"], BASE_SEED
+  397:                 )
+  398:             )
+  399:         context, target, target_mask = self.extract_context(
+  400:             image, mask, rng, row["participant_id"]
+  401:         )
+  402:         params = parse_parameters(row.get("parameters_json", {}))
+  403:         degraded_context = apply_degradation(
+  404:             context, row["degradation_type"], params, rng
+  405:         )
+  406:         offset = (CONTEXT_SIZE - PATCH_SIZE) // 2
+  407:         ps = tuple(slice(offset, offset + PATCH_SIZE) for _ in range(3))
+  408:         degraded = degraded_context[ps].copy()
+  409:         condition = make_condition(row["degradation_type"], row["severity"])
+  410:         return {
+  411:             "degraded": torch.from_numpy(degraded[None]).float(),
+  412:             "target": torch.from_numpy(target[None].copy()).float(),
+  413:             "mask": torch.from_numpy(target_mask[None].copy()).float(),
+  414:             "condition": torch.from_numpy(condition).float(),
+  415:             "participant_id": str(row["participant_id"]),
+  416:             "degradation_type": str(row["degradation_type"]),
+  417:             "severity": str(row["severity"]),
+  418:         }
+  419: 
+  420: 
+  421: # ---------------------------------------------------------------------
+  422: # INPUT AUDIT
+  423: # ---------------------------------------------------------------------
+  424: 
+  425: def load_and_audit_stage4b():
+
+--- SOURCE LINES 533-588 ---
+  533:     for p in model.parameters():
+  534:         p.requires_grad_(False)
+  535:     return model, epoch, count
+  536: 
+  537: 
+  538: def masked_mae(prediction, target, mask):
+  539:     denom = mask.sum().clamp_min(1.0)
+  540:     return (torch.abs(prediction - target) * mask).sum() / denom
+  541: 
+  542: 
+  543: def oracle_alpha(degraded, baseline, target, mask):
+  544:     best_alpha = torch.zeros(
+  545:         degraded.shape[0], 1, device=degraded.device, dtype=degraded.dtype
+  546:     )
+  547:     best_loss = torch.full(
+  548:         (degraded.shape[0],), float("inf"), device=degraded.device
+  549:     )
+  550:     for alpha in ORACLE_ALPHA_GRID:
+  551:         candidate = torch.clamp(degraded + alpha * (baseline - degraded), 0, 1)
+  552:         err = torch.abs(candidate - target) * mask
+  553:         loss = err.sum(dim=(1, 2, 3, 4)) / mask.sum(dim=(1, 2, 3, 4)).clamp_min(1.0)
+  554:         update = loss < best_loss
+  555:         best_loss = torch.where(update, loss, best_loss)
+  556:         best_alpha[:, 0] = torch.where(
+  557:             update, torch.full_like(best_alpha[:, 0], float(alpha)), best_alpha[:, 0]
+  558:         )
+  559:     return best_alpha
+  560: 
+  561: 
+  562: def evaluate(gate, teacher, loader):
+  563:     gate.eval()
+  564:     rows = []
+  565:     with torch.no_grad():
+  566:         for batch in loader:
+  567:             degraded = batch["degraded"].to(DEVICE, non_blocking=True)
+  568:             target = batch["target"].to(DEVICE, non_blocking=True)
+  569:             mask = batch["mask"].to(DEVICE, non_blocking=True)
+  570:             condition = batch["condition"].to(DEVICE, non_blocking=True)
+  571:             baseline = teacher(degraded, condition)
+  572:             alpha = gate(degraded, condition).view(-1, 1, 1, 1, 1)
+  573:             adaptive = torch.clamp(degraded + alpha * (baseline - degraded), 0, 1)
+  574:             identity_mae = masked_mae(degraded, target, mask).item()
+  575:             baseline_mae = masked_mae(baseline, target, mask).item()
+  576:             adaptive_mae = masked_mae(adaptive, target, mask).item()
+  577:             mse = (((adaptive - target) ** 2) * mask).sum() / mask.sum().clamp_min(1.0)
+  578:             psnr = 100.0 if mse.item() <= 1e-10 else 20.0 * np.log10(1.0 / np.sqrt(mse.item()))
+  579:             rows.append({
+  580:                 "participant_id": batch["participant_id"][0],
+  581:                 "degradation_type": batch["degradation_type"][0],
+  582:                 "severity": batch["severity"][0],
+  583:                 "alpha": float(alpha.item()),
+  584:                 "identity_mae": float(identity_mae),
+  585:                 "baseline_mae": float(baseline_mae),
+  586:                 "adaptive_mae": float(adaptive_mae),
+  587:                 "adaptive_psnr_db": float(psnr),
+  588:                 "adaptive_better_than_identity": bool(adaptive_mae < identity_mae),
+
+--- SOURCE LINES 608-632 ---
+  608:     if torch.cuda.is_available():
+  609:         print("GPU:", torch.cuda.get_device_name(0))
+  610:         print("CUDA memory GiB:", round(torch.cuda.get_device_properties(0).total_memory / 1024**3, 2))
+  611: 
+  612:     train_df, validation_df, validation_groups = load_and_audit_stage4b()
+  613:     teacher, teacher_epoch, teacher_params = load_frozen_baseline()
+  614: 
+  615:     # Participant-level split: model selection and later calibration are kept
+  616:     # separate. No participant appears in both subsets.
+  617:     validation_ids = np.array(sorted(validation_df["participant_id"].unique()))
+  618:     rng_split = np.random.default_rng(BASE_SEED + 505)
+  619:     rng_split.shuffle(validation_ids)
+  620:     calibration_count = max(1, int(round(0.30 * len(validation_ids))))
+  621:     calibration_ids = set(validation_ids[:calibration_count].tolist())
+  622:     selection_ids = set(validation_ids[calibration_count:].tolist())
+  623:     selection_df = validation_df[
+  624:         validation_df["participant_id"].isin(selection_ids)
+  625:     ].copy().reset_index(drop=True)
+  626:     calibration_df = validation_df[
+  627:         validation_df["participant_id"].isin(calibration_ids)
+  628:     ].copy().reset_index(drop=True)
+  629: 
+  630:     if not selection_ids or not calibration_ids:
+  631:         raise RuntimeError("Validation participant split produced an empty subset.")
+  632:     if selection_ids & calibration_ids:
+
+--- SOURCE LINES 651-675 ---
+  651:         "calibration_holdout_participants": int(len(calibration_ids)),
+  652:         "model_selection_calibration_participant_overlap": 0,
+  653:         "validation_group_counts": {
+  654:             f"{a}|{b}": int(n) for (a, b), n in validation_groups.items()
+  655:         },
+  656:         "training_validation_participant_overlap": 0,
+  657:         "baseline_checkpoint": str(BASELINE_CHECKPOINT),
+  658:         "baseline_epoch": teacher_epoch,
+  659:         "baseline_parameters": teacher_params,
+  660:         "held_out_test_accessed": False,
+  661:         "resolution_proxy_behavior": (
+  662:             "Exact Stage 4C clamp preserved; recipe factors 2 and 3 both "
+  663:             "become effective factor 0.95."
+  664:         ),
+  665:         "audit_passed": True,
+  666:     }
+  667:     write_json(run_dir / "STAGE05_INPUT_AUDIT.json", input_audit)
+  668: 
+  669:     train_dataset = RestorationPatchDataset(train_df, training=True)
+  670:     validation_dataset = RestorationPatchDataset(selection_df, training=False)
+  671:     calibration_dataset = RestorationPatchDataset(calibration_df, training=False)
+  672: 
+  673:     sampler = RandomSampler(
+  674:         train_dataset, replacement=True, num_samples=STEPS_PER_EPOCH * BATCH_SIZE
+  675:     )
+
+--- SOURCE LINES 701-737 ---
+  701:     best_path = run_dir / "BEST_QUALITY_AWARE_GATE.pt"
+  702:     latest_path = run_dir / "LATEST_QUALITY_AWARE_GATE.pt"
+  703: 
+  704:     for epoch in range(1, MAX_EPOCHS + 1):
+  705:         gate.train()
+  706:         losses = []
+  707:         adaptive_losses = []
+  708:         alpha_losses = []
+  709: 
+  710:         for step, batch in enumerate(train_loader, start=1):
+  711:             degraded = batch["degraded"].to(DEVICE, non_blocking=True)
+  712:             target = batch["target"].to(DEVICE, non_blocking=True)
+  713:             mask = batch["mask"].to(DEVICE, non_blocking=True)
+  714:             condition = batch["condition"].to(DEVICE, non_blocking=True)
+  715: 
+  716:             with torch.no_grad():
+  717:                 baseline = teacher(degraded, condition)
+  718:                 target_alpha = oracle_alpha(degraded, baseline, target, mask)
+  719: 
+  720:             alpha = gate(degraded, condition)
+  721:             alpha_5d = alpha.view(-1, 1, 1, 1, 1)
+  722:             adaptive = torch.clamp(
+  723:                 degraded + alpha_5d * (baseline - degraded), 0.0, 1.0
+  724:             )
+  725:             restoration_loss = masked_mae(adaptive, target, mask)
+  726:             alpha_loss = F.smooth_l1_loss(alpha, target_alpha)
+  727:             loss = restoration_loss + ORACLE_SUPERVISION_WEIGHT * alpha_loss
+  728: 
+  729:             optimizer.zero_grad(set_to_none=True)
+  730:             loss.backward()
+  731:             torch.nn.utils.clip_grad_norm_(gate.parameters(), max_norm=5.0)
+  732:             optimizer.step()
+  733: 
+  734:             losses.append(float(loss.item()))
+  735:             adaptive_losses.append(float(restoration_loss.item()))
+  736:             alpha_losses.append(float(alpha_loss.item()))
+  737: 
+
+--- SOURCE LINES 862-886 ---
+  862:         "held_out_test_accessed": False,
+  863:         "risk_constraint_implemented": False,
+  864:         "uncertainty_estimation_implemented": False,
+  865:         "anatomical_tissue_ground_truth_used": False,
+  866:         "interpretation": (
+  867:             "This is a quality-aware adaptive restoration-strength model. "
+  868:             "It is not yet uncertainty-calibrated or risk-constrained. "
+  869:             "The participant-disjoint calibration holdout was not used for "
+  870:             "checkpoint selection and is reserved for subsequent calibration."
+  871:         ),
+  872:         "known_resolution_proxy_limitation": (
+  873:             "Original Stage 4C factor clamp preserved; factors 2 and 3 both "
+  874:             "become effective factor 0.95."
+  875:         ),
+  876:     }
+  877:     write_json(run_dir / "STAGE05_SUMMARY.json", summary)
+  878: 
+  879:     print("\n" + "=" * 78)
+  880:     print("STAGE 5A/5B COMPLETED")
+  881:     print(json.dumps(summary, indent=2))
+  882:     print("Output directory:", run_dir)
+  883: 
+  884: 
+  885: if __name__ == "__main__":
+  886:     try:
+
+====================================================================================================
+FILE: rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py
+====================================================================================================
+
+--- SOURCE LINES 1-25 ---
+    1: """
+    2: RASC-MRI STAGE 5A/5B
+    3: QUALITY-AWARE ADAPTIVE RESTORATION-STRENGTH GATE
+    4: =================================================
+    5: 
+    6: Purpose
+    7: -------
+    8: Train a lightweight quality-aware gate on development data only. The exact
+    9: Stage 4C baseline is frozen. The gate predicts alpha in [0,1] and blends:
+   10: 
+   11:     adaptive = degraded + alpha * (Stage4C_baseline - degraded)
+   12: 
+   13: alpha=0 is identity/no-op; alpha=1 is the full Stage 4C restoration.
+   14: This gives the model a learnable conservative fallback when full restoration
+   15: does not improve the patch.
+   16: 
+   17: Training targets:
+   18: - Clean training T1 patches from Stage 4B training recipes.
+   19: - Oracle alpha is selected from a prespecified grid using TRAINING targets only.
+   20: - Validation selects the gate checkpoint; it does not train the gate.
+   21: 
+   22: Important limitations:
+   23: - This is a first quality-aware adaptive-strength model, not yet a calibrated
+   24:   risk-constrained/uncertainty-aware system.
+   25: - Stage 4C's original resolution-proxy clamp is deliberately preserved for
+
+--- SOURCE LINES 43-67 ---
+   43: import json
+   44: import random
+   45: import traceback
+   46: from collections import OrderedDict
+   47: from datetime import datetime
+   48: from pathlib import Path
+   49: 
+   50: import nibabel as nib
+   51: import numpy as np
+   52: import pandas as pd
+   53: from scipy.ndimage import gaussian_filter
+   54: 
+   55: import torch
+   56: import torch.nn as nn
+   57: import torch.nn.functional as F
+   58: from torch.utils.data import Dataset, DataLoader, RandomSampler
+   59: 
+   60: 
+   61: # ---------------------------------------------------------------------
+   62: # FROZEN INPUTS AND PRE-REGISTERED DEVELOPMENT SETTINGS
+   63: # ---------------------------------------------------------------------
+   64: 
+   65: PROJECT_ROOT = Path(r"G:\RASC_MRI_TMI")
+   66: STAGE4B_ROOT = (
+   67:     PROJECT_ROOT / "11_STAGE04B_MULTIDEGRADATION_INDEX" / "RUN_20261228_145827"
+
+--- SOURCE LINES 91-128 ---
+   91: EXPECTED_VALIDATION_PARTICIPANTS = 121
+   92: EXPECTED_VALIDATION_GROUPS = 11
+   93: EXPECTED_PER_VALIDATION_GROUP = 20
+   94: EXPECTED_BASELINE_EPOCH = 96
+   95: EXPECTED_BASELINE_PARAMETERS = 60009
+   96: 
+   97: DEGRADATION_TYPES = [
+   98:     "gaussian_noise",
+   99:     "rician_noise",
+  100:     "gaussian_blur",
+  101:     "resolution_proxy",
+  102:     "bias_field",
+  103: ]
+  104: 
+  105: DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+  106: 
+  107: 
+  108: # ---------------------------------------------------------------------
+  109: # REPRODUCIBILITY / UTILITIES
+  110: # ---------------------------------------------------------------------
+  111: 
+  112: def set_seed(seed: int) -> None:
+  113:     random.seed(seed)
+  114:     np.random.seed(seed)
+  115:     torch.manual_seed(seed)
+  116:     if torch.cuda.is_available():
+  117:         torch.cuda.manual_seed_all(seed)
+  118:     torch.backends.cudnn.deterministic = True
+  119:     torch.backends.cudnn.benchmark = False
+  120: 
+  121: 
+  122: def stable_seed(*parts) -> int:
+  123:     value = "|".join(str(x) for x in parts)
+  124:     return int(hashlib.sha256(value.encode("utf-8")).hexdigest()[:8], 16)
+  125: 
+  126: 
+  127: def parse_parameters(value) -> dict:
+  128:     if isinstance(value, dict):
+
+--- SOURCE LINES 196-242 ---
+  196:         return torch.clamp(image + residual, 0.0, 1.0)
+  197: 
+  198: 
+  199: # ---------------------------------------------------------------------
+  200: # QUALITY-AWARE GATE
+  201: # ---------------------------------------------------------------------
+  202: 
+  203: class QualityAwareStrengthGate3D(nn.Module):
+  204:     """
+  205:     Predicts one conservative restoration-strength alpha per 32^3 patch.
+  206:     Input: degraded image patch + six-dimensional degradation condition.
+  207:     Output: alpha in [0,1].
+  208:     """
+  209:     def __init__(self):
+  210:         super().__init__()
+  211:         self.feature_extractor = nn.Sequential(
+  212:             nn.Conv3d(1, 8, kernel_size=3, padding=1),
+  213:             nn.ReLU(inplace=True),
+  214:             nn.Conv3d(8, 8, kernel_size=3, padding=1),
+  215:             nn.ReLU(inplace=True),
+  216:             nn.AdaptiveAvgPool3d(1),
+  217:         )
+  218:         self.regressor = nn.Sequential(
+  219:             nn.Linear(8 + 6, 16),
+  220:             nn.ReLU(inplace=True),
+  221:             nn.Linear(16, 8),
+  222:             nn.ReLU(inplace=True),
+  223:             nn.Linear(8, 1),
+  224:             nn.Sigmoid(),
+  225:         )
+  226: 
+  227:     def forward(self, degraded, condition):
+  228:         features = self.feature_extractor(degraded).flatten(1)
+  229:         return self.regressor(torch.cat([features, condition], dim=1))
+  230: 
+  231: 
+  232: # ---------------------------------------------------------------------
+  233: # DATA RECONSTRUCTION â€” MATCHES STAGE 4C PREPROCESSING / CORRUPTIONS
+  234: # ---------------------------------------------------------------------
+  235: 
+  236: def normalize_volume(volume, mask):
+  237:     volume = np.asarray(volume, dtype=np.float32)
+  238:     mask = np.asarray(mask) > 0
+  239:     values = volume[mask]
+  240:     if values.size == 0 or not np.isfinite(values).all():
+  241:         raise ValueError("Empty mask or non-finite masked image values.")
+  242:     low, high = np.percentile(values, [0.5, 99.5])
+
+--- SOURCE LINES 256-312 ---
+  256: def apply_rician_noise(image, params, rng):
+  257:     sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+  258:     n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+  259:     n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+  260:     result = np.sqrt(np.square(image + n1) + np.square(n2))
+  261:     return np.clip(result, 0.0, 1.0).astype(np.float32)
+  262: 
+  263: 
+  264: def apply_gaussian_blur(image, params, rng):
+  265:     sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+  266:     return gaussian_filter(image, sigma=max(0.1, sigma)).clip(0, 1).astype(np.float32)
+  267: 
+  268: 
+  269: def apply_resolution_proxy(image, params, rng):
+  270:     # Deliberately preserve exact Stage 4C behavior for fair baseline comparison.
+  271:     factor = float(params.get("factor", params.get("downsample_factor", 0.5)))
+  272:     factor = min(max(factor, 0.2), 0.95)
+  273:     tensor = torch.from_numpy(image[None, None]).float()
+  274:     small_size = [max(4, int(round(s * factor))) for s in image.shape]
+  275:     small = F.interpolate(tensor, size=small_size, mode="trilinear", align_corners=False)
+  276:     restored = F.interpolate(
+  277:         small, size=image.shape, mode="trilinear", align_corners=False
+  278:     )
+  279:     return restored[0, 0].numpy().clip(0, 1).astype(np.float32)
+  280: 
+  281: 
+  282: def apply_bias_field(image, params, rng):
+  283:     strength = float(params.get("strength", params.get("bias_strength", 0.25)))
+  284:     random_field = rng.normal(0.0, 1.0, image.shape).astype(np.float32)
+  285:     smooth = gaussian_filter(random_field, sigma=max(3.0, min(image.shape) / 8.0))
+  286:     smooth -= smooth.mean()
+  287:     smooth /= smooth.std() + 1e-6
+  288:     bias = np.exp(np.clip(strength * smooth, -1.0, 1.0))
+  289:     return (image * bias).clip(0, 1).astype(np.float32)
+  290: 
+  291: 
+  292: def apply_degradation(image, degradation_type, params, rng):
+  293:     functions = {
+  294:         "gaussian_noise": apply_gaussian_noise,
+  295:         "rician_noise": apply_rician_noise,
+  296:         "gaussian_blur": apply_gaussian_blur,
+  297:         "resolution_proxy": apply_resolution_proxy,
+  298:         "bias_field": apply_bias_field,
+  299:     }
+  300:     if degradation_type not in functions:
+  301:         raise ValueError(f"Unknown degradation type: {degradation_type}")
+  302:     return functions[degradation_type](image, params, rng)
+  303: 
+  304: 
+  305: def make_condition(degradation_type, severity):
+  306:     condition = np.zeros(6, dtype=np.float32)
+  307:     if degradation_type not in DEGRADATION_TYPES:
+  308:         raise ValueError(f"Unknown degradation type: {degradation_type}")
+  309:     condition[DEGRADATION_TYPES.index(degradation_type)] = 1.0
+  310:     text = str(severity).strip().lower()
+  311:     mapping = {
+  312:         "low": 0.25, "mild": 0.25,
+
+--- SOURCE LINES 379-425 ---
+  379:         context = padded_image[sl]
+  380:         context_mask = padded_mask[sl]
+  381:         offset = (CONTEXT_SIZE - PATCH_SIZE) // 2
+  382:         ps = tuple(slice(offset, offset + PATCH_SIZE) for _ in range(3))
+  383:         return context, context[ps], context_mask[ps]
+  384: 
+  385:     def __getitem__(self, index):
+  386:         row = self.df.iloc[index]
+  387:         image, mask = self.load_pair(row["image_path"], row["mask_path"])
+  388:         if self.training:
+  389:             rng = np.random.default_rng(
+  390:                 stable_seed(BASE_SEED, index, random.randrange(0, 2**31))
+  391:             )
+  392:         else:
+  393:             rng = np.random.default_rng(
+  394:                 stable_seed(
+  395:                     row["participant_id"], row["degradation_type"],
+  396:                     row["severity"], BASE_SEED
+  397:                 )
+  398:             )
+  399:         context, target, target_mask = self.extract_context(
+  400:             image, mask, rng, row["participant_id"]
+  401:         )
+  402:         params = parse_parameters(row.get("parameters_json", {}))
+  403:         degraded_context = apply_degradation(
+  404:             context, row["degradation_type"], params, rng
+  405:         )
+  406:         offset = (CONTEXT_SIZE - PATCH_SIZE) // 2
+  407:         ps = tuple(slice(offset, offset + PATCH_SIZE) for _ in range(3))
+  408:         degraded = degraded_context[ps].copy()
+  409:         condition = make_condition(row["degradation_type"], row["severity"])
+  410:         return {
+  411:             "degraded": torch.from_numpy(degraded[None]).float(),
+  412:             "target": torch.from_numpy(target[None].copy()).float(),
+  413:             "mask": torch.from_numpy(target_mask[None].copy()).float(),
+  414:             "condition": torch.from_numpy(condition).float(),
+  415:             "participant_id": str(row["participant_id"]),
+  416:             "degradation_type": str(row["degradation_type"]),
+  417:             "severity": str(row["severity"]),
+  418:         }
+  419: 
+  420: 
+  421: # ---------------------------------------------------------------------
+  422: # INPUT AUDIT
+  423: # ---------------------------------------------------------------------
+  424: 
+  425: def load_and_audit_stage4b():
+
+--- SOURCE LINES 533-588 ---
+  533:     for p in model.parameters():
+  534:         p.requires_grad_(False)
+  535:     return model, epoch, count
+  536: 
+  537: 
+  538: def masked_mae(prediction, target, mask):
+  539:     denom = mask.sum().clamp_min(1.0)
+  540:     return (torch.abs(prediction - target) * mask).sum() / denom
+  541: 
+  542: 
+  543: def oracle_alpha(degraded, baseline, target, mask):
+  544:     best_alpha = torch.zeros(
+  545:         degraded.shape[0], 1, device=degraded.device, dtype=degraded.dtype
+  546:     )
+  547:     best_loss = torch.full(
+  548:         (degraded.shape[0],), float("inf"), device=degraded.device
+  549:     )
+  550:     for alpha in ORACLE_ALPHA_GRID:
+  551:         candidate = torch.clamp(degraded + alpha * (baseline - degraded), 0, 1)
+  552:         err = torch.abs(candidate - target) * mask
+  553:         loss = err.sum(dim=(1, 2, 3, 4)) / mask.sum(dim=(1, 2, 3, 4)).clamp_min(1.0)
+  554:         update = loss < best_loss
+  555:         best_loss = torch.where(update, loss, best_loss)
+  556:         best_alpha[:, 0] = torch.where(
+  557:             update, torch.full_like(best_alpha[:, 0], float(alpha)), best_alpha[:, 0]
+  558:         )
+  559:     return best_alpha
+  560: 
+  561: 
+  562: def evaluate(gate, teacher, loader):
+  563:     gate.eval()
+  564:     rows = []
+  565:     with torch.no_grad():
+  566:         for batch in loader:
+  567:             degraded = batch["degraded"].to(DEVICE, non_blocking=True)
+  568:             target = batch["target"].to(DEVICE, non_blocking=True)
+  569:             mask = batch["mask"].to(DEVICE, non_blocking=True)
+  570:             condition = batch["condition"].to(DEVICE, non_blocking=True)
+  571:             baseline = teacher(degraded, condition)
+  572:             alpha = gate(degraded, condition).view(-1, 1, 1, 1, 1)
+  573:             adaptive = torch.clamp(degraded + alpha * (baseline - degraded), 0, 1)
+  574:             identity_mae = masked_mae(degraded, target, mask).item()
+  575:             baseline_mae = masked_mae(baseline, target, mask).item()
+  576:             adaptive_mae = masked_mae(adaptive, target, mask).item()
+  577:             mse = (((adaptive - target) ** 2) * mask).sum() / mask.sum().clamp_min(1.0)
+  578:             psnr = 100.0 if mse.item() <= 1e-10 else 20.0 * np.log10(1.0 / np.sqrt(mse.item()))
+  579:             rows.append({
+  580:                 "participant_id": batch["participant_id"][0],
+  581:                 "degradation_type": batch["degradation_type"][0],
+  582:                 "severity": batch["severity"][0],
+  583:                 "alpha": float(alpha.item()),
+  584:                 "identity_mae": float(identity_mae),
+  585:                 "baseline_mae": float(baseline_mae),
+  586:                 "adaptive_mae": float(adaptive_mae),
+  587:                 "adaptive_psnr_db": float(psnr),
+  588:                 "adaptive_better_than_identity": bool(adaptive_mae < identity_mae),
+
+--- SOURCE LINES 602-651 ---
+  602: ENSEMBLE_STEPS_PER_EPOCH = 200
+  603: ENSEMBLE_LR = 1e-4
+  604: ENSEMBLE_SEEDS = (20261231, 20270101, 20270102)
+  605: 
+  606: 
+  607: def participant_bootstrap_frame(train_df: pd.DataFrame, seed: int):
+  608:     """Bootstrap 771 training participants, retaining all their recipes."""
+  609:     ids = np.array(sorted(train_df["participant_id"].unique()))
+  610:     if len(ids) != EXPECTED_TRAIN_PARTICIPANTS:
+  611:         raise ValueError(f"Expected {EXPECTED_TRAIN_PARTICIPANTS} train participants.")
+  612:     rng = np.random.default_rng(seed)
+  613:     sampled = rng.choice(ids, size=len(ids), replace=True)
+  614:     pieces = []
+  615:     for draw_no, pid in enumerate(sampled):
+  616:         part = train_df[train_df["participant_id"] == pid].copy()
+  617:         part["bootstrap_draw"] = draw_no
+  618:         pieces.append(part)
+  619:     boot = pd.concat(pieces, ignore_index=True)
+  620:     if boot.empty:
+  621:         raise RuntimeError("Empty participant bootstrap sample.")
+  622:     return boot, int(len(set(sampled))), int(len(sampled) - len(set(sampled)))
+  623: 
+  624: 
+  625: def evaluate_member(gate, teacher, loader, member_id):
+  626:     gate.eval()
+  627:     rows = []
+  628:     with torch.no_grad():
+  629:         for batch in loader:
+  630:             degraded = batch["degraded"].to(DEVICE)
+  631:             target = batch["target"].to(DEVICE)
+  632:             mask = batch["mask"].to(DEVICE)
+  633:             condition = batch["condition"].to(DEVICE)
+  634:             baseline = teacher(degraded, condition)
+  635:             alpha = gate(degraded, condition).view(-1, 1, 1, 1, 1)
+  636:             adaptive = torch.clamp(degraded + alpha * (baseline - degraded), 0, 1)
+  637:             identity_mae = masked_mae(degraded, target, mask).item()
+  638:             baseline_mae = masked_mae(baseline, target, mask).item()
+  639:             adaptive_mae = masked_mae(adaptive, target, mask).item()
+  640:             rows.append({
+  641:                 "member": member_id,
+  642:                 "participant_id": batch["participant_id"][0],
+  643:                 "degradation_type": batch["degradation_type"][0],
+  644:                 "severity": batch["severity"][0],
+  645:                 "alpha": float(alpha.item()),
+  646:                 "identity_mae": float(identity_mae),
+  647:                 "baseline_mae": float(baseline_mae),
+  648:                 "adaptive_mae": float(adaptive_mae),
+  649:                 "absolute_error": float(adaptive_mae),
+  650:                 "adaptive_better_than_baseline": bool(adaptive_mae < baseline_mae),
+  651:             })
+
+--- SOURCE LINES 667-700 ---
+  667:     optimizer = torch.optim.AdamW(gate.parameters(), lr=ENSEMBLE_LR, weight_decay=WEIGHT_DECAY)
+  668:     history = []
+  669:     best_selection = float("inf")
+  670:     best_epoch = None
+  671:     best_path = run_dir / f"ENSEMBLE_MEMBER_{member_id}_BEST.pt"
+  672: 
+  673:     for epoch in range(1, ENSEMBLE_EPOCHS + 1):
+  674:         gate.train()
+  675:         losses = []
+  676:         for step, batch in enumerate(loader, 1):
+  677:             degraded = batch["degraded"].to(DEVICE)
+  678:             target = batch["target"].to(DEVICE)
+  679:             mask = batch["mask"].to(DEVICE)
+  680:             condition = batch["condition"].to(DEVICE)
+  681:             with torch.no_grad():
+  682:                 baseline = teacher(degraded, condition)
+  683:                 target_alpha = oracle_alpha(degraded, baseline, target, mask)
+  684:             alpha = gate(degraded, condition)
+  685:             adaptive = torch.clamp(
+  686:                 degraded + alpha.view(-1,1,1,1,1) * (baseline-degraded), 0, 1
+  687:             )
+  688:             restoration_loss = masked_mae(adaptive, target, mask)
+  689:             alpha_loss = F.smooth_l1_loss(alpha, target_alpha)
+  690:             loss = restoration_loss + ORACLE_SUPERVISION_WEIGHT * alpha_loss
+  691:             optimizer.zero_grad(set_to_none=True)
+  692:             loss.backward()
+  693:             torch.nn.utils.clip_grad_norm_(gate.parameters(), 5.0)
+  694:             optimizer.step()
+  695:             losses.append(float(loss.item()))
+  696: 
+  697:         selection = evaluate_member(gate, teacher, selection_loader, member_id)
+  698:         selection_mae = float(selection["adaptive_mae"].mean())
+  699:         history.append({
+  700:             "member": member_id, "seed": seed, "epoch": epoch,
+
+--- SOURCE LINES 750-774 ---
+  750:     print("Device:", DEVICE)
+  751:     if torch.cuda.is_available():
+  752:         print("GPU:", torch.cuda.get_device_name(0))
+  753:         print("CUDA memory GiB:", round(torch.cuda.get_device_properties(0).total_memory / 1024**3, 2))
+  754: 
+  755:     train_df, validation_df, groups = load_and_audit_stage4b()
+  756:     teacher, teacher_epoch, teacher_params = load_frozen_baseline()
+  757: 
+  758:     # Reproduce Stage 5's fixed participant-disjoint validation partition exactly.
+  759:     validation_ids = np.array(sorted(validation_df["participant_id"].unique()))
+  760:     rng = np.random.default_rng(BASE_SEED + 505)
+  761:     rng.shuffle(validation_ids)
+  762:     n_cal = max(1, int(round(0.30 * len(validation_ids))))
+  763:     cal_ids = set(validation_ids[:n_cal].tolist())
+  764:     selection_ids = set(validation_ids[n_cal:].tolist())
+  765:     selection_df = validation_df[validation_df["participant_id"].isin(selection_ids)].copy().reset_index(drop=True)
+  766:     calibration_df = validation_df[validation_df["participant_id"].isin(cal_ids)].copy().reset_index(drop=True)
+  767: 
+  768:     if len(selection_ids) != 85 or len(cal_ids) != 36 or selection_ids & cal_ids:
+  769:         raise RuntimeError("Stage 5 validation partition reproduction failed.")
+  770:     if set(train_df["participant_id"]) & set(validation_df["participant_id"]):
+  771:         raise RuntimeError("Train/validation participant leakage detected.")
+  772: 
+  773:     selection_loader = DataLoader(
+  774:         RestorationPatchDataset(selection_df, training=False),
+
+====================================================================================================
+FILE: rasc_mri_stage06c_full_validation_uncertainty.py
+====================================================================================================
+FILE NOT FOUND
+
+====================================================================================================
+FILE: rasc_mri_stage08_validation_comparator_ablation.py
+====================================================================================================
+
+--- SOURCE LINES 141-165 ---
+  141:     ).dropna().to_numpy(dtype=float)
+  142: 
+  143:     n = len(differences)
+  144: 
+  145:     if n < 2:
+  146:         return {
+  147:             "status": "INSUFFICIENT_PARTICIPANTS",
+  148:             "n_participants": int(n)
+  149:         }
+  150: 
+  151:     rng = np.random.default_rng(BOOTSTRAP_SEED)
+  152: 
+  153:     bootstrap_means = np.empty(
+  154:         BOOTSTRAP_REPS,
+  155:         dtype=np.float64
+  156:     )
+  157: 
+  158:     for i in range(BOOTSTRAP_REPS):
+  159:         sampled = rng.integers(0, n, size=n)
+  160:         bootstrap_means[i] = np.mean(
+  161:             differences[sampled]
+  162:         )
+  163: 
+  164:     return {
+  165:         "status": "COMPLETED",
+
+--- SOURCE LINES 268-360 ---
+  268:             "learned_ensemble_mean_alpha"
+  269:         ]
+  270: 
+  271:         recipe_rows = []
+  272:         member_rows = []
+  273: 
+  274:         with torch.inference_mode():
+  275: 
+  276:             for index, batch in enumerate(loader, start=1):
+  277: 
+  278:                 degraded = batch["degraded"].to(device)
+  279:                 target = batch["target"].to(device)
+  280:                 mask = batch["mask"].to(device)
+  281:                 condition = batch["condition"].to(device)
+  282: 
+  283:                 # Frozen conditioned restoration baseline.
+  284:                 baseline = baseline_model(
+  285:                     degraded,
+  286:                     condition
+  287:                 )
+  288: 
+  289:                 # -------------------------------------------------
+  290:                 # IMPORTANT FIX:
+  291:                 # baseline_alpha_100 is explicitly defined here.
+  292:                 # -------------------------------------------------
+  293: 
+  294:                 outputs = {
+  295:                     "identity": degraded,
+  296:                     "baseline_alpha_100": baseline
+  297:                 }
+  298: 
+  299:                 # Fixed-strength restoration comparators.
+  300:                 for alpha in FIXED_ALPHAS:
+  301: 
+  302:                     method_name = (
+  303:                         f"fixed_alpha_{int(round(alpha * 100)):03d}"
+  304:                     )
+  305: 
+  306:                     outputs[method_name] = torch.clamp(
+  307:                         degraded
+  308:                         + alpha * (baseline - degraded),
+  309:                         0.0,
+  310:                         1.0
+  311:                     )
+  312: 
+  313:                 learned_alphas = []
+  314:                 member_alpha_values = []
+  315: 
+  316:                 participant_id = str(
+  317:                     batch["participant_id"][0]
+  318:                 )
+  319: 
+  320:                 degradation_type = str(
+  321:                     batch["degradation_type"][0]
+  322:                 )
+  323: 
+  324:                 severity = batch["severity"][0]
+  325: 
+  326:                 # Individual frozen ensemble members.
+  327:                 for member_id, gate_model in zip(
+  328:                     module.MEMBER_IDS,
+  329:                     gate_models
+  330:                 ):
+  331: 
+  332:                     alpha_tensor = gate_model(
+  333:                         degraded,
+  334:                         condition
+  335:                     ).reshape(1, 1, 1, 1, 1)
+  336: 
+  337:                     alpha_value = float(
+  338:                         alpha_tensor.item()
+  339:                     )
+  340: 
+  341:                     learned_alphas.append(alpha_tensor)
+  342:                     member_alpha_values.append(alpha_value)
+  343: 
+  344:                     member_output = torch.clamp(
+  345:                         degraded
+  346:                         + alpha_tensor * (baseline - degraded),
+  347:                         0.0,
+  348:                         1.0
+  349:                     )
+  350: 
+  351:                     member_method = (
+  352:                         f"learned_member_{member_id}"
+  353:                     )
+  354: 
+  355:                     outputs[member_method] = member_output
+  356: 
+  357:                     mae, rmse, psnr = calculate_metrics(
+  358:                         member_output,
+  359:                         target,
+  360:                         mask
+
+--- SOURCE LINES 372-397 ---
+  372:                     })
+  373: 
+  374:                 # Mean-alpha ensemble.
+  375:                 ensemble_alpha = torch.stack(
+  376:                     learned_alphas,
+  377:                     dim=0
+  378:                 ).mean(dim=0)
+  379: 
+  380:                 outputs["learned_ensemble_mean_alpha"] = (
+  381:                     torch.clamp(
+  382:                         degraded
+  383:                         + ensemble_alpha * (baseline - degraded),
+  384:                         0.0,
+  385:                         1.0
+  386:                     )
+  387:                 )
+  388: 
+  389:                 # Preserve Stage 6C historical partitions.
+  390:                 if participant_id in selection_ids:
+  391:                     partition = "previous_checkpoint_selection_85"
+  392: 
+  393:                 elif participant_id in calibration_ids:
+  394:                     partition = "previous_calibration_36"
+  395: 
+  396:                 elif participant_id in untouched_ids:
+  397:                     partition = "previously_untouched_validation_43"
+
+====================================================================================================
+FILE: rasc_mri_stage09_selective_fallback_policy_audit.py
+====================================================================================================
+
+--- SOURCE LINES 106-130 ---
+  106:     differences = a[valid] - b[valid]
+  107: 
+  108:     n = len(differences)
+  109: 
+  110:     if n < 2:
+  111:         return {
+  112:             "status": "INSUFFICIENT_DATA",
+  113:             "n_participants": int(n)
+  114:         }
+  115: 
+  116:     rng = np.random.default_rng(seed)
+  117: 
+  118:     draws = np.empty(
+  119:         BOOTSTRAP_REPS,
+  120:         dtype=np.float64
+  121:     )
+  122: 
+  123:     for i in range(BOOTSTRAP_REPS):
+  124:         indices = rng.integers(0, n, size=n)
+  125: 
+  126:         draws[i] = np.mean(
+  127:             differences[indices]
+  128:         )
+  129: 
+  130:     return {
+
