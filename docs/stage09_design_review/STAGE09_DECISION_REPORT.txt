@@ -1,0 +1,21 @@
+RASC-MRI STAGE 09 — SELECTIVE FALLBACK POLICY AUDIT
+
+Status: COMPLETED
+Calibration participants: 36
+Evaluation participants: 43
+
+THRESHOLD RESULTS — lower MAE is better
+q=0.50 | threshold=0.00198083 | coverage=0.3066 | policy MAE=0.02889031 | baseline MAE=0.02889435 | ensemble MAE=0.02892796 | excess vs baseline=-0.00000404
+q=0.75 | threshold=0.00345259 | coverage=0.5307 | policy MAE=0.02889505 | baseline MAE=0.02889435 | ensemble MAE=0.02892796 | excess vs baseline=0.00000070
+q=0.90 | threshold=0.00508188 | coverage=0.7548 | policy MAE=0.02890019 | baseline MAE=0.02889435 | ensemble MAE=0.02892796 | excess vs baseline=0.00000585
+q=0.95 | threshold=0.00737433 | coverage=0.8795 | policy MAE=0.02889448 | baseline MAE=0.02889435 | ensemble MAE=0.02892796 | excess vs baseline=0.00000014
+
+Disagreement versus ensemble excess MAE:
+{'evaluation_recipes': 473, 'evaluation_participants': 43, 'spearman_disagreement_vs_excess_mae': 0.23228088501909377, 'p_value': 3.2482287356084356e-07, 'interpretation': 'Positive association means higher member disagreement tends to accompany greater ensemble MAE relative to baseline. This is an exploratory association, not a calibrated risk estimate.'}
+
+Held-out test accessed: NO
+Training performed: NO
+Formal risk guarantee: NO
+Independent confirmation: NO
+
+This is an internal validation policy audit.

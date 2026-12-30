@@ -1,0 +1,7 @@
+{
+  "evaluation_recipes": 473,
+  "evaluation_participants": 43,
+  "spearman_disagreement_vs_excess_mae": 0.23228088501909377,
+  "p_value": 3.2482287356084356e-07,
+  "interpretation": "Positive association means higher member disagreement tends to accompany greater ensemble MAE relative to baseline. This is an exploratory association, not a calibrated risk estimate."
+}
