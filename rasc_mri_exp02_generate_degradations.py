@@ -9,7 +9,8 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
-from scipy.ndimage import gaussian_filter, zoom
+import rasc_mri_degradation_ops_v2 as degradation_ops
+
 
 
 # ============================================================
@@ -195,6 +196,23 @@ def load_and_normalize(row):
     return volume, mask.astype(bool), image
 
 
+def _apply_masked_shared(clean, mask, kind, params, rng):
+    clean = np.asarray(clean, dtype=np.float32)
+    mask = np.asarray(mask, dtype=bool)
+
+    if clean.shape != mask.shape:
+        raise ValueError("Image and brain mask shapes differ.")
+
+    degraded = degradation_ops.apply_degradation(
+        clean, kind, params, rng
+    )
+
+    output = clean.copy()
+    output[mask] = degraded[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+
 def corrupt_gaussian(clean, mask, sigma, rng):
     output = clean.copy()
 
@@ -317,22 +335,28 @@ def corrupt_bias_field(clean, mask, amplitude, rng):
 
 
 def generate_degradation(clean, mask, kind, severity, rng):
-    if kind == "gaussian":
-        return corrupt_gaussian(clean, mask, severity, rng)
+    mapping = {
+        "gaussian": lambda: corrupt_gaussian(
+            clean, mask, severity, rng
+        ),
+        "rician": lambda: corrupt_rician(
+            clean, mask, severity, rng
+        ),
+        "blur": lambda: corrupt_blur(
+            clean, mask, severity
+        ),
+        "resolution": lambda: corrupt_resolution(
+            clean, mask, severity
+        ),
+        "bias": lambda: corrupt_bias_field(
+            clean, mask, severity, rng
+        ),
+    }
 
-    if kind == "rician":
-        return corrupt_rician(clean, mask, severity, rng)
+    if kind not in mapping:
+        raise ValueError(f"Unknown degradation type: {kind}")
 
-    if kind == "blur":
-        return corrupt_blur(clean, mask, severity)
-
-    if kind == "resolution":
-        return corrupt_resolution(clean, mask, severity)
-
-    if kind == "bias":
-        return corrupt_bias_field(clean, mask, severity, rng)
-
-    raise ValueError(f"Unknown degradation type: {kind}")
+    return mapping[kind]()
 
 
 def save_nifti(data, reference_image, output_path):

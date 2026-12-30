@@ -1,0 +1,31 @@
+RASC-MRI COMPATIBILITY CORRECTION REPORT
+Timestamp: 20261230_192412
+Git HEAD baseline: 2015068c616d2384a55cddc5e0c82b080a9bb49e
+
+Restored function definitions:
+rasc_mri_exp02_generate_degradations.py :: corrupt_gaussian
+rasc_mri_exp02_generate_degradations.py :: corrupt_rician
+rasc_mri_exp02_generate_degradations.py :: corrupt_blur
+rasc_mri_exp02_generate_degradations.py :: corrupt_resolution
+rasc_mri_exp02_generate_degradations.py :: corrupt_bias_field
+rasc_mri_stage05a_quality_aware_adaptive_gate.py :: apply_gaussian_noise
+rasc_mri_stage05a_quality_aware_adaptive_gate.py :: apply_rician_noise
+rasc_mri_stage05a_quality_aware_adaptive_gate.py :: apply_resolution_proxy
+rasc_mri_stage05a_quality_aware_adaptive_gate.py :: apply_bias_field
+rasc_mri_stage05a_quality_aware_adaptive_gate.py :: apply_gaussian_blur
+rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py :: apply_gaussian_noise
+rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py :: apply_rician_noise
+rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py :: apply_resolution_proxy
+rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py :: apply_bias_field
+rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py :: apply_gaussian_blur
+rasc_mri_stage06c_full_validation_ensemble_evaluation.py :: apply_gaussian_noise
+rasc_mri_stage06c_full_validation_ensemble_evaluation.py :: apply_rician_noise
+rasc_mri_stage06c_full_validation_ensemble_evaluation.py :: apply_resolution_proxy
+rasc_mri_stage06c_full_validation_ensemble_evaluation.py :: apply_bias_field
+rasc_mri_stage06c_full_validation_ensemble_evaluation.py :: apply_gaussian_blur
+rasc_mri_stage07_independent_cohort_confirmation.py :: apply_degradation
+
+All five affected Python files passed syntax compilation.
+No Git commit or push was performed.
+Original working copies backed up to: C:\Users\satish\AppData\Local\Temp\RASC_MRI_COMPAT_BACKUPS_20261230_192412
+Numerical parity tests are still required before accepting the correction.

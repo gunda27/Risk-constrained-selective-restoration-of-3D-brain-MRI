@@ -1,0 +1,37 @@
+RASC-MRI NUMERICAL PARITY TEST
+Date: 2026-12-30T19:25:59.786177
+NumPy: 2.5.1
+PyTorch: 2.14.1+cu126
+
+PASS EXP02/corrupt_gaussian: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS EXP02/corrupt_rician: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS EXP02/corrupt_blur: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS EXP02/corrupt_resolution: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS EXP02/corrupt_bias_field: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS EXP02/corrupt_gaussian: outside-mask preservation
+PASS EXP02/corrupt_rician: outside-mask preservation
+PASS EXP02/corrupt_blur: outside-mask preservation
+PASS EXP02/corrupt_resolution: outside-mask preservation
+PASS EXP02/corrupt_bias_field: outside-mask preservation
+PASS STAGE05A/apply_gaussian_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE05A/apply_rician_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE05A/apply_resolution_proxy: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE05A/apply_bias_field: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06A/apply_gaussian_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06A/apply_rician_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06A/apply_resolution_proxy: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06A/apply_bias_field: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06C/apply_gaussian_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06C/apply_rician_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06C/apply_resolution_proxy: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE06C/apply_bias_field: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE07/gaussian_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE07/rician_noise: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE07/gaussian_blur: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE07/resolution_proxy: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+PASS STAGE07/bias_field: exact match; shape=(32, 36, 40); dtype=float32; max_diff=0.0
+
+FILES PASSED: 5
+FILES FAILED: 0
+
+FINAL RESULT: PASS

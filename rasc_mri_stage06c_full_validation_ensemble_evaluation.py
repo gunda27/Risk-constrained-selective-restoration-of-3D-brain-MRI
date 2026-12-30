@@ -27,6 +27,7 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
+import rasc_mri_degradation_ops_v2 as degradation_ops
 import pandas as pd
 from scipy.ndimage import gaussian_filter
 
@@ -207,17 +208,10 @@ def apply_bias_field(image, params, rng):
     return (image * bias).clip(0, 1).astype(np.float32)
 
 
-def apply_degradation(image, kind, params, rng):
-    funcs = {
-        "gaussian_noise": apply_gaussian_noise,
-        "rician_noise": apply_rician_noise,
-        "gaussian_blur": apply_gaussian_blur,
-        "resolution_proxy": apply_resolution_proxy,
-        "bias_field": apply_bias_field,
-    }
-    if kind not in funcs:
-        raise ValueError(f"Unknown degradation type: {kind}")
-    return funcs[kind](image, params, rng)
+def apply_degradation(image, degradation_type, params, rng):
+    return degradation_ops.apply_degradation(
+        image, degradation_type, params, rng
+    )
 
 
 def make_condition(kind, severity):

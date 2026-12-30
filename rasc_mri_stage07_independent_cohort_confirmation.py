@@ -19,6 +19,7 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
+import rasc_mri_degradation_ops_v2 as degradation_ops
 import pandas as pd
 from scipy.ndimage import gaussian_filter
 from scipy.stats import spearmanr

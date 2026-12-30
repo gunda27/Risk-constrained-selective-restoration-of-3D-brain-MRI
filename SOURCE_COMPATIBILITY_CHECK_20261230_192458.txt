@@ -1,0 +1,67 @@
+RASC-MRI SOURCE COMPATIBILITY VERIFICATION
+Timestamp: 20261230_192458
+
+FILE: rasc_mri_exp02_generate_degradations.py
+PASS corrupt_gaussian: AST identical to HEAD
+PASS corrupt_rician: AST identical to HEAD
+PASS corrupt_blur: AST identical to HEAD
+PASS corrupt_resolution: AST identical to HEAD
+PASS corrupt_bias_field: AST identical to HEAD
+IMPORT REVIEW: imports present in HEAD but absent currently: gaussian_filter, zoom
+
+FILE: rasc_mri_stage05a_quality_aware_adaptive_gate.py
+PASS apply_gaussian_noise: AST identical to HEAD
+PASS apply_rician_noise: AST identical to HEAD
+PASS apply_resolution_proxy: AST identical to HEAD
+PASS apply_bias_field: AST identical to HEAD
+PASS apply_gaussian_blur: AST identical to HEAD
+IMPORT REVIEW: no removed import names detected
+
+FILE: rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py
+PASS apply_gaussian_noise: AST identical to HEAD
+PASS apply_rician_noise: AST identical to HEAD
+PASS apply_resolution_proxy: AST identical to HEAD
+PASS apply_bias_field: AST identical to HEAD
+PASS apply_gaussian_blur: AST identical to HEAD
+IMPORT REVIEW: no removed import names detected
+
+FILE: rasc_mri_stage06c_full_validation_ensemble_evaluation.py
+PASS apply_gaussian_noise: AST identical to HEAD
+PASS apply_rician_noise: AST identical to HEAD
+PASS apply_resolution_proxy: AST identical to HEAD
+PASS apply_bias_field: AST identical to HEAD
+PASS apply_gaussian_blur: AST identical to HEAD
+IMPORT REVIEW: no removed import names detected
+
+FILE: rasc_mri_stage07_independent_cohort_confirmation.py
+PASS apply_degradation: AST identical to HEAD
+IMPORT REVIEW: no removed import names detected
+
+PASS: git diff --check
+WORKING DIFF STAT
+rasc_mri_exp02_generate_degradations.py            | 56 +++++++++++++++-------
+ rasc_mri_stage05a_quality_aware_adaptive_gate.py   | 14 ++----
+ ..._mri_stage06a_bootstrap_ensemble_uncertainty.py | 14 ++----
+ ...stage06c_full_validation_ensemble_evaluation.py | 16 ++-----
+ ..._mri_stage07_independent_cohort_confirmation.py |  3 +-
+ 5 files changed, 55 insertions(+), 48 deletions(-)
+
+GIT STATUS
+M rasc_mri_exp02_generate_degradations.py
+ M rasc_mri_stage05a_quality_aware_adaptive_gate.py
+ M rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py
+ M rasc_mri_stage06c_full_validation_ensemble_evaluation.py
+ M rasc_mri_stage07_independent_cohort_confirmation.py
+?? 20_STAGE06B_UNCERTAINTY_DIAGNOSTICS
+?? COMPATIBILITY_CORRECTION_INPUT.txt
+?? COMPATIBILITY_CORRECTION_INPUT_NEXT.txt
+?? COMPATIBILITY_CORRECTION_REPORT_20261230_192412.txt
+?? COMPATIBILITY_SOURCE_EVIDENCE.txt
+?? FINAL_GIT_REVIEW.txt
+?? "REVIEWER IDENTITY RECONCILIATION.py"
+?? "full cohurt.txt"
+?? qardnet_experiment01_3d_baseline.py
+?? rasc_mri_stage03a_boundary_investigation.py.syntax_error_backup
+
+FINAL RESULT
+FAILURES: 0
