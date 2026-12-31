@@ -9,6 +9,7 @@ import shutil
 import traceback
 
 import numpy as np
+import rasc_mri_degradation_ops_v2 as degradation_ops
 import pandas as pd
 import nibabel as nib
 from scipy.ndimage import gaussian_filter
@@ -683,28 +684,11 @@ def apply_bias_field(image, params, rng):
 
 
 def apply_degradation(image, degradation_type, params, rng):
-
-    functions = {
-        "gaussian_noise": apply_gaussian_noise,
-        "rician_noise": apply_rician_noise,
-        "gaussian_blur": apply_gaussian_blur,
-        "resolution_proxy": apply_resolution_proxy,
-        "bias_field": apply_bias_field,
-    }
-
-    if degradation_type not in functions:
-        raise ValueError(
-            f"Unknown degradation: {degradation_type}"
-        )
-
-    return functions[degradation_type](
-        image, params, rng
+    """Use the canonical Stage 10A degradation operators."""
+    return degradation_ops.apply_degradation(
+        image, degradation_type, params, rng
     )
 
-
-# ============================================================
-# CONDITION VECTOR
-# ============================================================
 
 def make_condition(degradation_type, severity):
 
