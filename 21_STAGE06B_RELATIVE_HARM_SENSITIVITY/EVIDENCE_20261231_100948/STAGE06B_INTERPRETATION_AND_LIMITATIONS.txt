@@ -1,0 +1,83 @@
+﻿RASC-MRI STAGE 06B - RELATIVE-HARM SENSITIVITY
+================================================
+
+Stage06B execution:
+PASS
+
+Participants: 36
+Calibration recipes: 64
+Ensemble members per recipe: 3
+
+PRIMARY FINDINGS
+----------------
+
+Participant-level alpha disagreement versus excess MAE:
+Spearman rho = 0.31583
+p = 0.06059
+n = 36
+
+Participant-level high excess-MAE ranking:
+AUC = 0.86831
+Top-quartile lift = 2.66667
+
+Participant-cluster bootstrap for recipe-level
+alpha disagreement versus excess MAE:
+Median rho = 0.31853
+95% CI = [0.02956, 0.54711]
+Valid replicates = 2000
+
+DEGRADATION-SPECIFIC FINDINGS
+-----------------------------
+
+Gaussian blur:
+rho = 0.65385
+p = 0.01535
+n = 13
+
+Rician noise:
+rho = 0.58214
+p = 0.02279
+n = 15
+
+Bias field, Gaussian noise and resolution proxy:
+No convincing subgroup correlation was established.
+
+MEAN EXCESS ERROR
+-----------------
+
+Participant mean excess MAE = 0.00002946
+Participant bootstrap 95% CI:
+[-0.0000000591, 0.00006447]
+
+The interval includes zero. Overall adaptive restoration
+superiority over baseline is therefore not established.
+
+SCIENTIFIC INTERPRETATION
+-------------------------
+
+The results suggest that ensemble alpha disagreement may
+be a candidate indicator of relative harm, meaning cases
+where adaptive restoration has higher MAE than the baseline.
+
+It does not reliably identify high absolute adaptive MAE.
+
+The degradation-specific analyses are exploratory:
+subgroup sample sizes are small and repeated recipe
+observations may be clustered by participant.
+
+The results reuse the Stage06A calibration holdout and
+are not independent validation.
+
+No calibrated uncertainty, operational risk constraint,
+formal risk guarantee, anatomical safety or clinical
+validity is established.
+
+NEXT RESEARCH REQUIREMENT
+-------------------------
+
+Evaluate the relative-harm hypothesis on an independent
+cohort or genuinely independent evaluation partition,
+with participant-level separation and a prespecified
+analysis protocol.
+
+Do not describe this signal as validated uncertainty.

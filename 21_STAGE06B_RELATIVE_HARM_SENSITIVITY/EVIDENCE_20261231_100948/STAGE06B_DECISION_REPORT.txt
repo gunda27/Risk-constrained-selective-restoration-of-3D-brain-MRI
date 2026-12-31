@@ -1,0 +1,43 @@
+RASC-MRI STAGE 6B UNCERTAINTY DIAGNOSTIC
+================================================
+Recipes: 64
+Participants: 36
+Decision: UNCERTAINTY_PROXY_NOT_VALIDATED
+
+Participant-level alpha disagreement vs adaptive MAE:
+{
+  "rho": -0.23294723294723296,
+  "p_value": 0.17154630349087568,
+  "n": 36
+}
+
+Participant-level high-error ranking:
+{
+  "high_error_auc": 0.36213991769547327,
+  "top_quartile_lift": 0.8888888888888888,
+  "n": 36,
+  "high_error_n": 9,
+  "selected_n": 9
+}
+
+Participant-cluster bootstrap (recipe-level):
+{
+  "recipe_alpha_disagreement_vs_adaptive_mae": {
+    "median_rho": -0.1757918656767319,
+    "ci95_low": -0.44114644602751824,
+    "ci95_high": 0.108489361185221,
+    "valid_replicates": 2000,
+    "participants": 36
+  },
+  "recipe_alpha_disagreement_vs_excess_mae": {
+    "median_rho": 0.31853011931899733,
+    "ci95_low": 0.0295611342814865,
+    "ci95_high": 0.547106322982072,
+    "valid_replicates": 2000,
+    "participants": 36
+  }
+}
+
+Interpretation: diagnostics only. No calibrated uncertainty, risk constraint,
+formal guarantee, anatomical safety, or clinical validity is established.
+This is not independent validation because it reuses the Stage 6A calibration holdout.

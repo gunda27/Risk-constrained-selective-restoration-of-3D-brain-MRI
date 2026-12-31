@@ -1,0 +1,131 @@
+RASC-MRI STAGE06B RELATIVE-HARM SENSITIVITY
+=======================================================
+{
+  "analysis": "Stage06B relative-harm sensitivity analysis",
+  "source_run": "G:\\RASC_MRI_TMI\\20_STAGE06B_UNCERTAINTY_DIAGNOSTICS\\RUN_20261230_193846",
+  "participant_summary": {
+    "participants": 36,
+    "mean_excess_mae": 2.9463135568353105e-05,
+    "median_excess_mae": 1.0190997272732476e-05,
+    "adaptive_worse_fraction": 0.6388888888888888,
+    "adaptive_better_fraction": 0.3611111111111111,
+    "equal_fraction": 0.0
+  },
+  "overall_associations": {
+    "participant_alpha_disagreement_vs_excess_mae": {
+      "rho": 0.3158301158301159,
+      "p_value": 0.06059313773028358,
+      "n": 36
+    },
+    "participant_alpha_disagreement_vs_adaptive_mae": {
+      "rho": -0.23294723294723296,
+      "p_value": 0.17154630349087568,
+      "n": 36
+    },
+    "participant_high_excess_mae_ranking": {
+      "auc": 0.8683127572016461,
+      "n": 36,
+      "high_error_n": 9
+    },
+    "participant_count": 36,
+    "recipe_count": 64
+  },
+  "participant_bootstrap_mean_excess_mae": {
+    "replicates": 5000,
+    "mean_excess_mae": 2.9463135568353105e-05,
+    "ci95_low": -5.9081781885004884e-08,
+    "ci95_high": 6.446575632399597e-05
+  },
+  "degradation_results": [
+    {
+      "degradation_type": "bias_field",
+      "recipes": 11,
+      "participants": 11,
+      "mean_alpha_disagreement": 0.0021996783172605274,
+      "mean_adaptive_mae": 0.05738953376809745,
+      "mean_baseline_mae": 0.057357868010347486,
+      "mean_excess_mae": 3.166575775002026e-05,
+      "adaptive_worse_fraction": 0.36363636363636365,
+      "spearman_rho": 0.14545454545454548,
+      "spearman_p": 0.6695786456420787,
+      "correlation_n": 11,
+      "high_excess_mae_auc": 0.625,
+      "auc_n": 11
+    },
+    {
+      "degradation_type": "gaussian_blur",
+      "recipes": 13,
+      "participants": 13,
+      "mean_alpha_disagreement": 0.0025094106284049844,
+      "mean_adaptive_mae": 0.01586218670201599,
+      "mean_baseline_mae": 0.01583786272945308,
+      "mean_excess_mae": 2.432397256295373e-05,
+      "adaptive_worse_fraction": 0.7692307692307693,
+      "spearman_rho": 0.6538461538461539,
+      "spearman_p": 0.015348516732105473,
+      "correlation_n": 13,
+      "high_excess_mae_auc": 0.8888888888888888,
+      "auc_n": 13
+    },
+    {
+      "degradation_type": "gaussian_noise",
+      "recipes": 11,
+      "participants": 9,
+      "mean_alpha_disagreement": 0.0034126523381942274,
+      "mean_adaptive_mae": 0.029879790646108618,
+      "mean_baseline_mae": 0.02989591014656148,
+      "mean_excess_mae": -1.611950045283321e-05,
+      "adaptive_worse_fraction": 0.5454545454545454,
+      "spearman_rho": 0.09090909090909091,
+      "spearman_p": 0.7903727377532903,
+      "correlation_n": 11,
+      "high_excess_mae_auc": 0.75,
+      "auc_n": 11
+    },
+    {
+      "degradation_type": "resolution_proxy",
+      "recipes": 14,
+      "participants": 12,
+      "mean_alpha_disagreement": 0.005644187697533257,
+      "mean_adaptive_mae": 0.019026301889901984,
+      "mean_baseline_mae": 0.018996886443346694,
+      "mean_excess_mae": 2.941544655531853e-05,
+      "adaptive_worse_fraction": 0.7857142857142857,
+      "spearman_rho": 0.12087912087912088,
+      "spearman_p": 0.6806070200628929,
+      "correlation_n": 14,
+      "high_excess_mae_auc": 0.85,
+      "auc_n": 14
+    },
+    {
+      "degradation_type": "rician_noise",
+      "recipes": 15,
+      "participants": 14,
+      "mean_alpha_disagreement": 0.004833358476187833,
+      "mean_adaptive_mae": 0.02204146027151073,
+      "mean_baseline_mae": 0.02198441158980126,
+      "mean_excess_mae": 5.704868170950005e-05,
+      "adaptive_worse_fraction": 0.8,
+      "spearman_rho": 0.5821428571428571,
+      "spearman_p": 0.02279368712641428,
+      "correlation_n": 15,
+      "high_excess_mae_auc": 0.9545454545454546,
+      "auc_n": 15
+    }
+  ],
+  "interpretation_limitations": [
+    "Uses the Stage06A calibration holdout, not independent validation.",
+    "Degradation-specific recipe observations may be clustered by participant.",
+    "Small subgroup sizes make subgroup correlations exploratory.",
+    "A positive excess MAE means adaptive MAE exceeds baseline MAE.",
+    "This analysis does not establish calibrated uncertainty or a risk guarantee."
+  ]
+}
+
+DEGRADATION-SPECIFIC TABLE
+degradation_type  recipes  participants  mean_alpha_disagreement  mean_adaptive_mae  mean_baseline_mae  mean_excess_mae  adaptive_worse_fraction  spearman_rho  spearman_p  correlation_n  high_excess_mae_auc  auc_n
+      bias_field       11            11                 0.002200           0.057390           0.057358         0.000032                 0.363636      0.145455    0.669579             11             0.625000     11
+   gaussian_blur       13            13                 0.002509           0.015862           0.015838         0.000024                 0.769231      0.653846    0.015349             13             0.888889     13
+  gaussian_noise       11             9                 0.003413           0.029880           0.029896        -0.000016                 0.545455      0.090909    0.790373             11             0.750000     11
+resolution_proxy       14            12                 0.005644           0.019026           0.018997         0.000029                 0.785714      0.120879    0.680607             14             0.850000     14
+    rician_noise       15            14                 0.004833           0.022041           0.021984         0.000057                 0.800000      0.582143    0.022794             15             0.954545     15

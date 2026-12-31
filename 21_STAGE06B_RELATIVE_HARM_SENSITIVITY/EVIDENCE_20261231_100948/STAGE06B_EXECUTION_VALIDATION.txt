@@ -1,0 +1,29 @@
+﻿RASC-MRI STAGE06B EXECUTION VALIDATION
+======================================
+
+Execution start: 2026-12-30T19:38:44
+Execution end: 2026-12-30T19:38:55
+Run directory: G:\RASC_MRI_TMI\20_STAGE06B_UNCERTAINTY_DIAGNOSTICS\RUN_20261230_193846
+
+Python: C:\Python314\python.exe
+Script: D:\Risk-constrained-selective-restoration-of-3D-brain-MRI\20_STAGE06B_UNCERTAINTY_DIAGNOSTICS
+Input directory: G:\RASC_MRI_TMI\19_STAGE06A_UNCERTAINTY_ENSEMBLE\RUN_20261230_094709
+
+Preflight: PASS
+Script execution: PASS
+Expected outputs: 7
+Output completeness: PASS
+JSON parsing: PASS
+Stage identifier: 6B
+Participants: 36
+Calibration recipes: 64
+
+Held-out test accessed: False
+Risk constraint implemented: False
+Calibrated uncertainty: False
+Formal risk guarantee: False
+
+Interpretation:
+This report verifies execution and output integrity only.
+It does not independently establish statistical validity,
+reproducibility, or scientific acceptance of the uncertainty proxy.

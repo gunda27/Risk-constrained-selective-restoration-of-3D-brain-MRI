@@ -1,0 +1,5 @@
+analysis,high_error_auc,top_quartile_lift,n,high_error_n,selected_n
+recipe_alpha_disagreement_for_high_adaptive_mae,0.46875,1.0,64,16,16
+recipe_alpha_disagreement_for_high_excess_mae,0.8489583333333334,2.5,64,16,16
+participant_alpha_disagreement_for_high_adaptive_mae,0.36213991769547327,0.8888888888888888,36,9,9
+participant_alpha_disagreement_for_high_excess_mae,0.8683127572016461,2.6666666666666665,36,9,9
