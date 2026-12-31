@@ -1,0 +1,842 @@
+RASC-MRI CURRENT VS COMMITTED COMPATIBILITY SOURCE EVIDENCE
+Repository: D:\Risk-constrained-selective-restoration-of-3D-brain-MRI
+
+
+==========================================================================================
+FILE: rasc_mri_exp02_generate_degradations.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### corrupt_gaussian (lines 216-219)
+def corrupt_gaussian(clean, mask, sigma, rng):
+    return _apply_masked_shared(
+        clean, mask, "gaussian_noise", {"sigma": sigma}, rng
+    )
+
+### corrupt_rician (lines 222-225)
+def corrupt_rician(clean, mask, sigma, rng):
+    return _apply_masked_shared(
+        clean, mask, "rician_noise", {"sigma": sigma}, rng
+    )
+
+### corrupt_blur (lines 228-231)
+def corrupt_blur(clean, mask, sigma):
+    return _apply_masked_shared(
+        clean, mask, "gaussian_blur", {"sigma": sigma}, None
+    )
+
+### corrupt_resolution (lines 234-237)
+def corrupt_resolution(clean, mask, factor):
+    return _apply_masked_shared(
+        clean, mask, "resolution_proxy", {"factor": factor}, None
+    )
+
+### corrupt_bias_field (lines 240-244)
+def corrupt_bias_field(clean, mask, amplitude, rng):
+    return _apply_masked_shared(
+        clean, mask, "bias_field",
+        {"bias_log_amplitude": amplitude}, rng
+    )
+
+### generate_degradation (lines 247-269)
+def generate_degradation(clean, mask, kind, severity, rng):
+    mapping = {
+        "gaussian": lambda: corrupt_gaussian(
+            clean, mask, severity, rng
+        ),
+        "rician": lambda: corrupt_rician(
+            clean, mask, severity, rng
+        ),
+        "blur": lambda: corrupt_blur(
+            clean, mask, severity
+        ),
+        "resolution": lambda: corrupt_resolution(
+            clean, mask, severity
+        ),
+        "bias": lambda: corrupt_bias_field(
+            clean, mask, severity, rng
+        ),
+    }
+
+    if kind not in mapping:
+        raise ValueError(f"Unknown degradation type: {kind}")
+
+    return mapping[kind]()
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+
+### corrupt_gaussian (lines 198-209)
+def corrupt_gaussian(clean, mask, sigma, rng):
+    output = clean.copy()
+
+    noise = rng.normal(
+        loc=0.0,
+        scale=sigma,
+        size=clean.shape
+    ).astype(np.float32)
+
+    output[mask] = clean[mask] + noise[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### corrupt_rician (lines 212-229)
+def corrupt_rician(clean, mask, sigma, rng):
+    output = clean.copy()
+
+    noise_real = rng.normal(
+        0.0, sigma, size=clean.shape
+    ).astype(np.float32)
+
+    noise_imag = rng.normal(
+        0.0, sigma, size=clean.shape
+    ).astype(np.float32)
+
+    magnitude = np.sqrt(
+        (clean + noise_real) ** 2 + noise_imag ** 2
+    )
+
+    output[mask] = magnitude[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### corrupt_blur (lines 232-241)
+def corrupt_blur(clean, mask, sigma):
+    blurred = gaussian_filter(
+        clean,
+        sigma=float(sigma)
+    ).astype(np.float32)
+
+    output = clean.copy()
+    output[mask] = blurred[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### corrupt_resolution (lines 244-282)
+def corrupt_resolution(clean, mask, factor):
+    factor = int(factor)
+
+    # Anti-aliasing before downsampling.
+    smoothed = gaussian_filter(
+        clean,
+        sigma=max(0.5, factor / 2.0)
+    )
+
+    reduced = zoom(
+        smoothed,
+        zoom=(1.0 / factor,) * 3,
+        order=1
+    )
+
+    restored = zoom(
+        reduced,
+        zoom=(
+            clean.shape[0] / reduced.shape[0],
+            clean.shape[1] / reduced.shape[1],
+            clean.shape[2] / reduced.shape[2],
+        ),
+        order=1
+    )
+
+    # Guarantee original array dimensions.
+    restored = restored[
+        :clean.shape[0],
+        :clean.shape[1],
+        :clean.shape[2]
+    ]
+
+    if restored.shape != clean.shape:
+        raise RuntimeError("Resolution resampling shape error.")
+
+    output = clean.copy()
+    output[mask] = restored[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### corrupt_bias_field (lines 285-316)
+def corrupt_bias_field(clean, mask, amplitude, rng):
+    # Generate a smooth, spatially varying multiplicative field.
+    random_field = rng.normal(
+        0.0, 1.0, size=clean.shape
+    ).astype(np.float32)
+
+    smooth_field = gaussian_filter(
+        random_field,
+        sigma=(
+            max(2, clean.shape[0] / 8),
+            max(2, clean.shape[1] / 8),
+            max(2, clean.shape[2] / 8),
+        )
+    )
+
+    standard_deviation = float(smooth_field.std())
+
+    if standard_deviation < 1e-8:
+        raise RuntimeError("Bias-field generation failed.")
+
+    smooth_field /= standard_deviation
+
+    # Exponential field remains strictly positive.
+    field = np.exp(float(amplitude) * smooth_field)
+
+    # Normalize field to mean one inside the brain.
+    field /= float(field[mask].mean())
+
+    output = clean.copy()
+    output[mask] = clean[mask] * field[mask]
+
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### generate_degradation (lines 319-335)
+def generate_degradation(clean, mask, kind, severity, rng):
+    if kind == "gaussian":
+        return corrupt_gaussian(clean, mask, severity, rng)
+
+    if kind == "rician":
+        return corrupt_rician(clean, mask, severity, rng)
+
+    if kind == "blur":
+        return corrupt_blur(clean, mask, severity)
+
+    if kind == "resolution":
+        return corrupt_resolution(clean, mask, severity)
+
+    if kind == "bias":
+        return corrupt_bias_field(clean, mask, severity, rng)
+
+    raise ValueError(f"Unknown degradation type: {kind}")
+
+--- CURRENT DEGRADATION CALL-SITE AND RECIPE LINES ---
+67:     "resolution_downsample_2x": ("resolution", 2),
+68:     "resolution_downsample_3x": ("resolution", 3),
+70:     "bias_field_15pct": ("bias", 0.15),
+71:     "bias_field_30pct": ("bias", 0.30),
+236:         clean, mask, "resolution_proxy", {"factor": factor}, None
+240: def corrupt_bias_field(clean, mask, amplitude, rng):
+242:         clean, mask, "bias_field",
+247: def generate_degradation(clean, mask, kind, severity, rng):
+258:         "resolution": lambda: corrupt_resolution(
+261:         "bias": lambda: corrupt_bias_field(
+348:             degraded = generate_degradation(
+
+==========================================================================================
+FILE: rasc_mri_stage05a_quality_aware_adaptive_gate.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 251-252)
+def apply_gaussian_noise(image, params, rng):
+    return degradation_ops.apply_gaussian_noise(image, params, rng)
+
+### apply_rician_noise (lines 255-256)
+def apply_rician_noise(image, params, rng):
+    return degradation_ops.apply_rician_noise(image, params, rng)
+
+### apply_gaussian_blur (lines 259-260)
+def apply_gaussian_blur(image, params, rng):
+    return degradation_ops.apply_gaussian_blur(image, params, rng)
+
+### apply_resolution_proxy (lines 263-264)
+def apply_resolution_proxy(image, params, rng):
+    return degradation_ops.apply_resolution_proxy(image, params, rng)
+
+### apply_bias_field (lines 267-268)
+def apply_bias_field(image, params, rng):
+    return degradation_ops.apply_bias_field(image, params, rng)
+
+### apply_degradation (lines 271-274)
+def apply_degradation(image, degradation_type, params, rng):
+    return degradation_ops.apply_degradation(
+        image, degradation_type, params, rng
+    )
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 250-253)
+def apply_gaussian_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    noise = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    return np.clip(image + noise, 0.0, 1.0).astype(np.float32)
+
+### apply_rician_noise (lines 256-261)
+def apply_rician_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    result = np.sqrt(np.square(image + n1) + np.square(n2))
+    return np.clip(result, 0.0, 1.0).astype(np.float32)
+
+### apply_gaussian_blur (lines 264-266)
+def apply_gaussian_blur(image, params, rng):
+    sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+    return gaussian_filter(image, sigma=max(0.1, sigma)).clip(0, 1).astype(np.float32)
+
+### apply_resolution_proxy (lines 269-279)
+def apply_resolution_proxy(image, params, rng):
+    # Deliberately preserve exact Stage 4C behavior for fair baseline comparison.
+    factor = float(params.get("factor", params.get("downsample_factor", 0.5)))
+    factor = min(max(factor, 0.2), 0.95)
+    tensor = torch.from_numpy(image[None, None]).float()
+    small_size = [max(4, int(round(s * factor))) for s in image.shape]
+    small = F.interpolate(tensor, size=small_size, mode="trilinear", align_corners=False)
+    restored = F.interpolate(
+        small, size=image.shape, mode="trilinear", align_corners=False
+    )
+    return restored[0, 0].numpy().clip(0, 1).astype(np.float32)
+
+### apply_bias_field (lines 282-289)
+def apply_bias_field(image, params, rng):
+    strength = float(params.get("strength", params.get("bias_strength", 0.25)))
+    random_field = rng.normal(0.0, 1.0, image.shape).astype(np.float32)
+    smooth = gaussian_filter(random_field, sigma=max(3.0, min(image.shape) / 8.0))
+    smooth -= smooth.mean()
+    smooth /= smooth.std() + 1e-6
+    bias = np.exp(np.clip(strength * smooth, -1.0, 1.0))
+    return (image * bias).clip(0, 1).astype(np.float32)
+
+### apply_degradation (lines 292-302)
+def apply_degradation(image, degradation_type, params, rng):
+    functions = {
+        "gaussian_noise": apply_gaussian_noise,
+        "rician_noise": apply_rician_noise,
+        "gaussian_blur": apply_gaussian_blur,
+        "resolution_proxy": apply_resolution_proxy,
+        "bias_field": apply_bias_field,
+    }
+    if degradation_type not in functions:
+        raise ValueError(f"Unknown degradation type: {degradation_type}")
+    return functions[degradation_type](image, params, rng)
+
+--- CURRENT DEGRADATION CALL-SITE AND RECIPE LINES ---
+102:     "resolution_proxy",
+103:     "bias_field",
+263: def apply_resolution_proxy(image, params, rng):
+264:     return degradation_ops.apply_resolution_proxy(image, params, rng)
+267: def apply_bias_field(image, params, rng):
+268:     return degradation_ops.apply_bias_field(image, params, rng)
+633:         "resolution_proxy_behavior": (
+844:         "known_resolution_proxy_limitation": (
+
+==========================================================================================
+FILE: rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 251-252)
+def apply_gaussian_noise(image, params, rng):
+    return degradation_ops.apply_gaussian_noise(image, params, rng)
+
+### apply_rician_noise (lines 255-256)
+def apply_rician_noise(image, params, rng):
+    return degradation_ops.apply_rician_noise(image, params, rng)
+
+### apply_gaussian_blur (lines 259-260)
+def apply_gaussian_blur(image, params, rng):
+    return degradation_ops.apply_gaussian_blur(image, params, rng)
+
+### apply_resolution_proxy (lines 263-264)
+def apply_resolution_proxy(image, params, rng):
+    return degradation_ops.apply_resolution_proxy(image, params, rng)
+
+### apply_bias_field (lines 267-268)
+def apply_bias_field(image, params, rng):
+    return degradation_ops.apply_bias_field(image, params, rng)
+
+### apply_degradation (lines 271-274)
+def apply_degradation(image, degradation_type, params, rng):
+    return degradation_ops.apply_degradation(
+        image, degradation_type, params, rng
+    )
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 250-253)
+def apply_gaussian_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    noise = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    return np.clip(image + noise, 0.0, 1.0).astype(np.float32)
+
+### apply_rician_noise (lines 256-261)
+def apply_rician_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    result = np.sqrt(np.square(image + n1) + np.square(n2))
+    return np.clip(result, 0.0, 1.0).astype(np.float32)
+
+### apply_gaussian_blur (lines 264-266)
+def apply_gaussian_blur(image, params, rng):
+    sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+    return gaussian_filter(image, sigma=max(0.1, sigma)).clip(0, 1).astype(np.float32)
+
+### apply_resolution_proxy (lines 269-279)
+def apply_resolution_proxy(image, params, rng):
+    # Deliberately preserve exact Stage 4C behavior for fair baseline comparison.
+    factor = float(params.get("factor", params.get("downsample_factor", 0.5)))
+    factor = min(max(factor, 0.2), 0.95)
+    tensor = torch.from_numpy(image[None, None]).float()
+    small_size = [max(4, int(round(s * factor))) for s in image.shape]
+    small = F.interpolate(tensor, size=small_size, mode="trilinear", align_corners=False)
+    restored = F.interpolate(
+        small, size=image.shape, mode="trilinear", align_corners=False
+    )
+    return restored[0, 0].numpy().clip(0, 1).astype(np.float32)
+
+### apply_bias_field (lines 282-289)
+def apply_bias_field(image, params, rng):
+    strength = float(params.get("strength", params.get("bias_strength", 0.25)))
+    random_field = rng.normal(0.0, 1.0, image.shape).astype(np.float32)
+    smooth = gaussian_filter(random_field, sigma=max(3.0, min(image.shape) / 8.0))
+    smooth -= smooth.mean()
+    smooth /= smooth.std() + 1e-6
+    bias = np.exp(np.clip(strength * smooth, -1.0, 1.0))
+    return (image * bias).clip(0, 1).astype(np.float32)
+
+### apply_degradation (lines 292-302)
+def apply_degradation(image, degradation_type, params, rng):
+    functions = {
+        "gaussian_noise": apply_gaussian_noise,
+        "rician_noise": apply_rician_noise,
+        "gaussian_blur": apply_gaussian_blur,
+        "resolution_proxy": apply_resolution_proxy,
+        "bias_field": apply_bias_field,
+    }
+    if degradation_type not in functions:
+        raise ValueError(f"Unknown degradation type: {degradation_type}")
+    return functions[degradation_type](image, params, rng)
+
+--- CURRENT DEGRADATION CALL-SITE AND RECIPE LINES ---
+102:     "resolution_proxy",
+103:     "bias_field",
+263: def apply_resolution_proxy(image, params, rng):
+264:     return degradation_ops.apply_resolution_proxy(image, params, rng)
+267: def apply_bias_field(image, params, rng):
+268:     return degradation_ops.apply_bias_field(image, params, rng)
+
+==========================================================================================
+FILE: rasc_mri_stage06c_full_validation_ensemble_evaluation.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 170-171)
+def apply_gaussian_noise(image, params, rng):
+    return degradation_ops.apply_gaussian_noise(image, params, rng)
+
+### apply_rician_noise (lines 174-175)
+def apply_rician_noise(image, params, rng):
+    return degradation_ops.apply_rician_noise(image, params, rng)
+
+### apply_gaussian_blur (lines 178-179)
+def apply_gaussian_blur(image, params, rng):
+    return degradation_ops.apply_gaussian_blur(image, params, rng)
+
+### apply_resolution_proxy (lines 182-183)
+def apply_resolution_proxy(image, params, rng):
+    return degradation_ops.apply_resolution_proxy(image, params, rng)
+
+### apply_bias_field (lines 186-187)
+def apply_bias_field(image, params, rng):
+    return degradation_ops.apply_bias_field(image, params, rng)
+
+### apply_degradation (lines 190-193)
+def apply_degradation(image, degradation_type, params, rng):
+    return degradation_ops.apply_degradation(
+        image, degradation_type, params, rng
+    )
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+
+### apply_gaussian_noise (lines 169-172)
+def apply_gaussian_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    noise = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    return np.clip(image + noise, 0.0, 1.0).astype(np.float32)
+
+### apply_rician_noise (lines 175-179)
+def apply_rician_noise(image, params, rng):
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+    n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    return np.sqrt(np.square(image + n1) + np.square(n2)).clip(0, 1).astype(np.float32)
+
+### apply_gaussian_blur (lines 182-184)
+def apply_gaussian_blur(image, params, rng):
+    sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+    return gaussian_filter(image, sigma=max(0.1, sigma)).clip(0, 1).astype(np.float32)
+
+### apply_resolution_proxy (lines 187-197)
+def apply_resolution_proxy(image, params, rng):
+    # Preserve the original Stage 4C clamp for a faithful comparison.
+    factor = float(params.get("factor", params.get("downsample_factor", 0.5)))
+    factor = min(max(factor, 0.2), 0.95)
+    tensor = torch.from_numpy(image[None, None]).float()
+    small_size = [max(4, int(round(s * factor))) for s in image.shape]
+    small = F.interpolate(tensor, size=small_size, mode="trilinear", align_corners=False)
+    restored = F.interpolate(
+        small, size=image.shape, mode="trilinear", align_corners=False
+    )
+    return restored[0, 0].numpy().clip(0, 1).astype(np.float32)
+
+### apply_bias_field (lines 200-207)
+def apply_bias_field(image, params, rng):
+    strength = float(params.get("strength", params.get("bias_strength", 0.25)))
+    random_field = rng.normal(0.0, 1.0, image.shape).astype(np.float32)
+    smooth = gaussian_filter(random_field, sigma=max(3.0, min(image.shape) / 8.0))
+    smooth -= smooth.mean()
+    smooth /= smooth.std() + 1e-6
+    bias = np.exp(np.clip(strength * smooth, -1.0, 1.0))
+    return (image * bias).clip(0, 1).astype(np.float32)
+
+### apply_degradation (lines 210-220)
+def apply_degradation(image, kind, params, rng):
+    funcs = {
+        "gaussian_noise": apply_gaussian_noise,
+        "rician_noise": apply_rician_noise,
+        "gaussian_blur": apply_gaussian_blur,
+        "resolution_proxy": apply_resolution_proxy,
+        "bias_field": apply_bias_field,
+    }
+    if kind not in funcs:
+        raise ValueError(f"Unknown degradation type: {kind}")
+    return funcs[kind](image, params, rng)
+
+--- CURRENT DEGRADATION CALL-SITE AND RECIPE LINES ---
+68:     "resolution_proxy", "bias_field",
+182: def apply_resolution_proxy(image, params, rng):
+183:     return degradation_ops.apply_resolution_proxy(image, params, rng)
+186: def apply_bias_field(image, params, rng):
+187:     return degradation_ops.apply_bias_field(image, params, rng)
+
+==========================================================================================
+FILE: rasc_mri_stage07_independent_cohort_confirmation.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### apply_degradation (lines 789-792)
+def apply_degradation(image, kind, params, rng):
+    return degradation_ops.apply_degradation(
+        image, kind, params, rng
+    )
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+
+### apply_degradation (lines 788-917)
+def apply_degradation(image, kind, params, rng):
+
+    if kind == "gaussian_noise":
+
+        sigma = float(params["sigma"])
+
+        return np.clip(
+            image + rng.normal(
+                0,
+                sigma,
+                image.shape
+            ),
+            0,
+            1
+        ).astype(np.float32)
+
+    if kind == "rician_noise":
+
+        sigma = float(params["sigma"])
+
+        n1 = rng.normal(
+            0,
+            sigma,
+            image.shape
+        )
+
+        n2 = rng.normal(
+            0,
+            sigma,
+            image.shape
+        )
+
+        return np.sqrt(
+            (image + n1) ** 2 + n2 ** 2
+        ).clip(
+            0,
+            1
+        ).astype(np.float32)
+
+    if kind == "gaussian_blur":
+
+        return gaussian_filter(
+            image,
+            sigma=float(params["sigma"])
+        ).clip(
+            0,
+            1
+        ).astype(np.float32)
+
+    if kind == "resolution_proxy":
+
+        # Preserve the existing Stage 4C clamp behaviour.
+        factor = min(
+            max(float(params["factor"]), 0.2),
+            0.95
+        )
+
+        tensor = torch.from_numpy(
+            image[None, None]
+        ).float()
+
+        small_size = [
+            max(
+                4,
+                int(round(size * factor))
+            )
+            for size in image.shape
+        ]
+
+        small = F.interpolate(
+            tensor,
+            size=small_size,
+            mode="trilinear",
+            align_corners=False
+        )
+
+        restored = F.interpolate(
+            small,
+            size=image.shape,
+            mode="trilinear",
+            align_corners=False
+        )
+
+        return restored[0, 0].numpy().clip(
+            0,
+            1
+        ).astype(np.float32)
+
+    if kind == "bias_field":
+
+        strength = float(
+            params["strength"]
+        )
+
+        field = rng.normal(
+            0,
+            1,
+            image.shape
+        ).astype(np.float32)
+
+        smooth = gaussian_filter(
+            field,
+            sigma=max(
+                3.0,
+                min(image.shape) / 8.0
+            )
+        )
+
+        smooth -= smooth.mean()
+
+        smooth /= smooth.std() + 1e-6
+
+        bias = np.exp(
+            np.clip(
+                strength * smooth,
+                -1.0,
+                1.0
+            )
+        )
+
+        return (
+            image * bias
+        ).clip(
+            0,
+            1
+        ).astype(np.float32)
+
+    raise ValueError(
+        f"Unsupported degradation type: {kind}"
+    )
+
+--- CURRENT DEGRADATION CALL-SITE AND RECIPE LINES ---
+80:     "resolution_proxy",
+81:     "bias_field",
+761:     ("resolution_proxy", "low", {"factor": 2}),
+762:     ("resolution_proxy", "high", {"factor": 3}),
+764:     ("bias_field", "low", {"strength": 0.15}),
+765:     ("bias_field", "high", {"strength": 0.30}),
+
+==========================================================================================
+FILE: rasc_mri_degradation_ops_v2.py
+==========================================================================================
+
+--- CURRENT RELEVANT FUNCTIONS ---
+
+### resolve_downsample_scale (lines 40-60)
+def resolve_downsample_scale(params):
+    """
+    Interpret the Stage 4B factor as a downsampling divisor when > 1.
+    Preserve fractional scale values when in (0,1).
+    """
+    if "factor" in params:
+        raw = float(params["factor"])
+    elif "downsample_factor" in params:
+        raw = float(params["downsample_factor"])
+    else:
+        raise ValueError("Resolution parameters require factor or downsample_factor")
+
+    if not np.isfinite(raw) or raw <= 0:
+        raise ValueError(f"Invalid resolution factor: {raw}")
+
+    scale = 1.0 / raw if raw >= 1.0 else raw
+
+    if not (0.0 < scale < 1.0):
+        raise ValueError(f"Invalid effective downsampling scale: {scale}")
+
+    return float(scale)
+
+### resolve_bias_log_amplitude (lines 63-83)
+def resolve_bias_log_amplitude(params):
+    """
+    Read the canonical Stage 4B parameter first.
+    Legacy parameter names are supported for compatibility.
+    """
+    if "bias_log_amplitude" in params:
+        value = float(params["bias_log_amplitude"])
+    elif "bias_strength" in params:
+        value = float(params["bias_strength"])
+    elif "strength" in params:
+        value = float(params["strength"])
+    else:
+        raise ValueError(
+            "Bias-field parameters require bias_log_amplitude, "
+            "bias_strength, or strength"
+        )
+
+    if not np.isfinite(value) or value < 0:
+        raise ValueError(f"Invalid bias log amplitude: {value}")
+
+    return value
+
+### apply_gaussian_noise (lines 86-94)
+def apply_gaussian_noise(image, params, rng):
+    image = _validate_image(image)
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+
+    if sigma < 0 or not np.isfinite(sigma):
+        raise ValueError("Invalid Gaussian noise sigma")
+
+    noise = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    return np.clip(image + noise, 0.0, 1.0).astype(np.float32)
+
+### apply_rician_noise (lines 97-108)
+def apply_rician_noise(image, params, rng):
+    image = _validate_image(image)
+    sigma = float(params.get("sigma", params.get("noise_sigma", 0.05)))
+
+    if sigma < 0 or not np.isfinite(sigma):
+        raise ValueError("Invalid Rician noise sigma")
+
+    n1 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+    n2 = rng.normal(0.0, sigma, image.shape).astype(np.float32)
+
+    result = np.sqrt(np.square(image + n1) + np.square(n2))
+    return np.clip(result, 0.0, 1.0).astype(np.float32)
+
+### apply_gaussian_blur (lines 111-118)
+def apply_gaussian_blur(image, params, rng):
+    image = _validate_image(image)
+    sigma = float(params.get("sigma", params.get("sigma_mm", 1.0)))
+
+    if sigma <= 0 or not np.isfinite(sigma):
+        raise ValueError("Invalid Gaussian blur sigma")
+
+    return gaussian_filter(image, sigma=sigma).clip(0, 1).astype(np.float32)
+
+### apply_resolution_proxy (lines 121-150)
+def apply_resolution_proxy(image, params, rng):
+    image = _validate_image(image)
+    scale = resolve_downsample_scale(params)
+
+    tensor = torch.from_numpy(
+        np.ascontiguousarray(image[None, None])
+    ).float()
+
+    original_shape = image.shape
+    small_shape = [
+        max(4, int(round(d * scale)))
+        for d in original_shape
+    ]
+
+    small = F.interpolate(
+        tensor,
+        size=small_shape,
+        mode="trilinear",
+        align_corners=False,
+    )
+
+    restored = F.interpolate(
+        small,
+        size=original_shape,
+        mode="trilinear",
+        align_corners=False,
+    )
+
+    output = restored[0, 0].cpu().numpy()
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### apply_bias_field (lines 153-173)
+def apply_bias_field(image, params, rng):
+    image = _validate_image(image)
+    amplitude = resolve_bias_log_amplitude(params)
+
+    random_field = rng.normal(
+        0.0, 1.0, image.shape
+    ).astype(np.float32)
+
+    smooth = gaussian_filter(
+        random_field,
+        sigma=max(3.0, min(image.shape) / 8.0),
+    )
+
+    smooth -= smooth.mean()
+    smooth /= smooth.std() + 1e-6
+
+    log_bias = amplitude * smooth
+    bias = np.exp(np.clip(log_bias, -1.0, 1.0))
+
+    output = image * bias
+    return np.clip(output, 0.0, 1.0).astype(np.float32)
+
+### apply_degradation (lines 176-188)
+def apply_degradation(image, kind, params, rng):
+    functions = {
+        "gaussian_noise": apply_gaussian_noise,
+        "rician_noise": apply_rician_noise,
+        "gaussian_blur": apply_gaussian_blur,
+        "resolution_proxy": apply_resolution_proxy,
+        "bias_field": apply_bias_field,
+    }
+
+    if kind not in functions:
+        raise ValueError(f"Unsupported degradation type: {kind}")
+
+    return functions[kind](image, params, rng)
+
+--- COMMITTED HEAD RELEVANT FUNCTIONS ---
+[AST PARSE ERROR] invalid character '»' (U+00BB) (<unknown>, line 1)
+
+
+==========================================================================================
+GIT DIFF SUMMARY
+==========================================================================================
+ rasc_mri_exp02_generate_degradations.py            | 162 ++++++---------------
+ rasc_mri_stage05a_quality_aware_adaptive_gate.py   |  46 ++----
+ ..._mri_stage06a_bootstrap_ensemble_uncertainty.py |  46 ++----
+ ...stage06c_full_validation_ensemble_evaluation.py |  51 ++-----
+ ..._mri_stage07_independent_cohort_confirmation.py | 133 +----------------
+ 5 files changed, 82 insertions(+), 356 deletions(-)
+
+warning: in the working copy of 'rasc_mri_exp02_generate_degradations.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'rasc_mri_stage05a_quality_aware_adaptive_gate.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'rasc_mri_stage06a_bootstrap_ensemble_uncertainty.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'rasc_mri_stage06c_full_validation_ensemble_evaluation.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'rasc_mri_stage07_independent_cohort_confirmation.py', LF will be replaced by CRLF the next time Git touches it
